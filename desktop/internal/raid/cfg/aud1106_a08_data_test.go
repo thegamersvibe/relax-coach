@@ -11,6 +11,7 @@ import (
 // Damage IDs observed in the audit, never their warning/summon IDs. Boiling
 // Water is the legacy exception: retained from the earlier bundle evidence.
 func TestA08DamageIDsAndOfficerReaders(t *testing.T) {
+	t.Parallel()
 	const name = "encounters-enabled.json"
 	root := "../../../../rules/raid/"
 	embedded := "../../../raidrules/raid_rules/"

@@ -13,19 +13,56 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RAID_RELEASE = runpy.run_path(str(ROOT / "scripts/build_guild_bundle.py"))["raid_release"]
+CLIENT_ID = "01234567-89ab-cdef-0123-456789ABCDEF"  # made up; the real one is never in this repository
+CLIENT_SOURCE = "desktop/raid_report_import.go"
+
+# Stands in for go. Like the real linker, a build writes an -X value into the exe
+# only when the source declares that variable, and says nothing when it does not.
+GO_STUB = r'''printf "go|%s\n" "$*" >> "$ORDER_LOG"
+printf "GOFLAGS=%s GOENV=%s\n" "${GOFLAGS-unset}" "${GOENV-unset}" >> "$ORDER_LOG.env"
+[[ -z "${CLIENT_ID+set}" ]] || { echo 'the client ID variable is exported' >&2; exit 9; }
+if [[ "$1" == build ]]; then
+  [[ "$STUB_BUILD_RC" == 0 ]] || { printf 'link failed: %s\n' "$*" >&2; exit "$STUB_BUILD_RC"; }
+  exe=MZ
+  if [[ "$*" =~ -X\ main\.([A-Za-z]+)=([^ ]+) ]] && grep -q "^var ${BASH_REMATCH[1]} string$" raid_report_import.go; then
+    exe+=${BASH_REMATCH[2]}
+  fi
+  printf '%s' "$exe" > ../dist/RelaxCoach.exe
+elif [[ "$*" == *TestReleaseExeRaidPage* ]]; then
+  [[ -f "$RELAX_RELEASE_EXE" ]] || exit 1
+  case "$STUB_PAGE_RC" in
+    0) printf -- '--- PASS: TestReleaseExeRaidPage (0.01s)\n' ;;
+    late) printf -- '--- PASS: TestReleaseExeRaidPage (0.01s)\nFAIL\n'; exit 1 ;;
+    none) printf 'testing: warning: no tests to run\nPASS\n' ;;
+    *) printf -- '--- FAIL: TestReleaseExeRaidPage (0.01s) %s\n' "$(<"$RELAX_RELEASE_EXE")"; exit 1 ;;
+  esac
+fi
+'''
+
+
+# The old-app check runs go as well, so it needs the same settings.
+GATE_ENV = r'''printf "GOFLAGS=%s GOENV=%s\n" "${GOFLAGS-unset}" "${GOENV-unset}" >> "$ORDER_LOG.env"
+exit "$GATE_RC"
+'''
 
 
 class ReleaseGateTests(unittest.TestCase):
     def run_release(self, version, *, old_app=None, gate_rc=0, stale_asset=False, stale_sum=False,
-                    npm="exit 0\n", bare_path=False, goflags=None):
+                    npm="exit 0\n", bare_path=False, goflags=None, client_file=CLIENT_ID + "\n",
+                    settings=None, source=None, page_rc=0, build_rc=0, trace=False, allexport=False, empty_after_read=False,
+                    script=None):
+        """client_file is the private file's text (None: no such file); settings
+        are extra environment variables, None removing one. allexport starts it
+        with bash -a; empty_after_read empties the private file after one read."""
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "scripts").mkdir()
             (root / "desktop").mkdir()
             (root / "bin").mkdir()
-            shutil.copyfile(ROOT / "scripts/release.sh", root / "scripts/release.sh")
+            (root / "scripts/release.sh").write_text(script or (ROOT / "scripts/release.sh").read_text())
             shutil.copyfile(ROOT / "scripts/build_guild_bundle.py", root / "scripts/build_guild_bundle.py")
             shutil.copyfile(ROOT / "desktop/addon_update.go", root / "desktop/addon_update.go")
+            (root / CLIENT_SOURCE).write_text(source or (ROOT / CLIENT_SOURCE).read_text())
             (root / "dist").mkdir()
             legacy = f"RelaxCoach-Bundle-{version}.zip"
             if stale_asset:
@@ -36,15 +73,18 @@ class ReleaseGateTests(unittest.TestCase):
             # replaced. Routing, version comparison and failure propagation
             # execute unchanged from release.sh, including inherited variables.
             stubs = {
-                "bin/go": 'printf "go|%s\\n" "$*" >> "$ORDER_LOG"\nprintf "goflags|%s\\n" "${GOFLAGS-unset}" >> "$ORDER_LOG.env"\n',
+                "bin/go": GO_STUB,
                 "bin/npm": 'printf "npm|%s\\n" "$*" >> "$ORDER_LOG"\n' +(npm or ""),
                 "bin/python3": 'if [[ "$1" == "-B" ]]; then exec "$REAL_PYTHON" "$@"; fi\nexit 0\n',
                 "bin/git": "printf 'v1.7.1\\n'\n",
                 "scripts/check_old_app_accepts_bundle.sh":
-                    'printf "accept|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\nexit "$GATE_RC"\n',
+                    'printf "accept|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\n' + GATE_ENV,
                 "scripts/check_old_app_refuses_bundle.sh":
-                    'printf "refuse|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\nexit "$GATE_RC"\n',
+                    'printf "refuse|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\n' + GATE_ENV,
             }
+            if empty_after_read:
+                stubs["bin/python3"] = ('if [[ "$1 $2" == "-B -I" ]]; then rc=0; "$REAL_PYTHON" "$@" || rc=$?\n'
+                                        ': > "$RELAX_WCL_CLIENT_ID_FILE"; exit "$rc"; fi\n' + stubs["bin/python3"])
             if npm is None:
                 del stubs["bin/npm"]
             for name, body in stubs.items():
@@ -69,12 +109,27 @@ class ReleaseGateTests(unittest.TestCase):
             env.pop("GOFLAGS", None)
             if goflags is not None:
                 env["GOFLAGS"] = goflags
-            result = subprocess.run(["bash", "scripts/release.sh", version], cwd=root,
-                                    env=env, text=True, capture_output=True)
+            env.pop("RELAX_NO_WCL_CLIENT_ID", None)
+            private = root / "client-id.txt"
+            if client_file is not None:
+                private.write_bytes(client_file if isinstance(client_file, bytes) else client_file.encode())
+            env.update(RELAX_WCL_CLIENT_ID_FILE=str(private), CLIENT_ID="exported by the caller",
+                       STUB_PAGE_RC=str(page_rc), STUB_BUILD_RC=str(build_rc))
+            for name, value in (settings or {}).items():
+                env.pop(name, None)
+                if value is not None:
+                    env[name] = value.replace("{root}", str(root))
+            if env.get("RELAX_WCL_CLIENT_ID_FILE") == "unreadable":
+                private.chmod(0)
+                env["RELAX_WCL_CLIENT_ID_FILE"] = str(private)
+            result = subprocess.run(["bash", *(["-x"] if trace else []), *(["-a"] if allexport else []),
+                                     "scripts/release.sh", version], cwd=root, env=env, text=True, capture_output=True)
+            # Whatever a test is about, the ID stays out of the output.
+            self.assertNotIn(CLIENT_ID.lower(), (result.stdout + result.stderr).lower())
             log = (root / "gate.log").read_text().splitlines() if (root / "gate.log").exists() else []
             self.order = (root / "order.log").read_text().splitlines() if (root / "order.log").exists() else []
             envlog = root / "order.log.env"
-            self.goflags = envlog.read_text().splitlines() if envlog.exists() else []
+            self.go_env = envlog.read_text().splitlines() if envlog.exists() else []
             return result, log
 
     def test_ui_test_dependencies_install_before_go_tests(self):
@@ -92,25 +147,74 @@ class ReleaseGateTests(unittest.TestCase):
                 result, _ = self.run_release("1.9.8", goflags=goflags)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 go = [line for line in self.order if line.startswith("go|")]
-                self.assertEqual([line.split()[0] for line in go], ["go|test", "go|test", "go|build"], go)
+                self.assertEqual([line.split()[0] for line in go], ["go|test", "go|test", "go|build", "go|test"], go)
                 for line in go:
                     self.assertIn(" -tags serverscoringlive ", line + " ", line)
-                self.assertEqual(self.goflags, ["goflags|"] * 3, "inherited GOFLAGS reached go")
+                # four go commands and the old-app check
+                self.assertEqual(self.go_env, ["GOFLAGS= GOENV=off"] * 5, "the caller's Go settings reached go")
+
+    @unittest.skipUnless(shutil.which("go"), "go not found")
+    def test_saved_go_settings_cannot_hide_a_failing_test(self):
+        # A real go and the script's own lines up to the build, with flags the
+        # caller once saved with `go env -w GOFLAGS=...`.
+        script = (ROOT / "scripts/release.sh").read_text()
+        exports = re.findall(r"(?m)^export GO.*$", script)
+        passes = re.search(r"(?m)^HALF=.*\n\(cd desktop .*$", script)
+        assert passes is not None, "test passes not found"
+        for red, flags in ((None, "-run=^TestNothing"), ("TestOrdinary", "-run=^TestRaid"), ("TestRaidCanary", "-skip=^TestRaid")):
+            with self.subTest(red=red, flags=flags), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "desktop").mkdir()
+                (root / "desktop/go.mod").write_text("module fixture.local/canary\n\ngo 1.23\n")
+                (root / "desktop/canary_test.go").write_text("package canary\n\nimport \"testing\"\n" + "".join(
+                    f"\nfunc {name}(t *testing.T) {{\n\tif {str(name == red).lower()} {{\n\t\tt.Fatal(\"red\")\n\t}}\n}}\n"
+                    for name in ("TestOrdinary", "TestRaidCanary")))
+                (root / "goenv").write_text(f"GOFLAGS={flags}\n")
+                env = dict(os.environ, GOENV=str(root / "goenv"), GOTOOLCHAIN="local", GOPROXY="off")
+                env.pop("GOFLAGS", None)
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", "\n".join([*exports, passes[0], "echo BUILD"])],
+                                        cwd=root, env=env, text=True, capture_output=True)
+                self.assertEqual("BUILD" in result.stdout, red is None, result.stdout + result.stderr)
+                self.assertEqual(f"--- FAIL: {red} " in result.stdout, red is not None, result.stdout + result.stderr)
+
+    def check_test_passes(self, script, workflow):
+        result, _ = self.run_release("1.9.8", script=script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Whole commands, so an extra -run or -skip, an added -short or a
+        # dropped -race can't hide tests, and a dropped -count=1 can't reuse
+        # old results. The exe's raid page test comes after the build and is
+        # not a pass.
+        step = re.search(r"(?m)^ +half='(\S+)'\n((?: +go test .*\n)+)", workflow)
+        self.assertIsNotNone(step)
+        self.assertEqual([line.strip() for line in step[2].splitlines()],
+                         [f'go test -race -count=1 -timeout 20m {flag} "$half" ./...' for flag in ("-skip", "-run")],
+                         "ci.yml: test passes changed")
+        tests = [line for line in self.order if line.startswith("go|test ")]
+        self.assertEqual(tests, [f"go|test -tags serverscoringlive -count=1 -timeout 20m {flag} {step[1]} ./..." for flag in ("-skip", "-run")]
+                         + ["go|test -tags serverscoringlive -count=1 -v -run ^TestReleaseExeRaidPage$ ."],
+                         "release.sh: test passes changed")
 
     def test_both_test_passes_split_on_one_pattern(self):
         # Different patterns in the two passes would silently drop tests.
-        result, _ = self.run_release("1.9.8")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        tests = [line for line in self.order if line.startswith("go|test ")]
-        release = [re.fullmatch(r"go\|test .* -(skip|run) (\S+) \./\.\.\.", line) for line in tests]
-        self.assertTrue(all(release), tests)
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        step = re.search(r"(?m)^ +half='(\S+)'\n((?: +go test .*\n)+)", workflow)
-        self.assertIsNotNone(step)
-        ci = re.findall(r'(?m)^ +go test .* -(skip|run) "\$half" \./\.\.\.$', step[2])
-        self.assertEqual([m[1] for m in release], ["skip", "run"])
-        self.assertEqual(ci, ["skip", "run"])
-        self.assertEqual({m[2] for m in release}, {step[1]})
+        self.check_test_passes((ROOT / "scripts/release.sh").read_text(),
+                               (ROOT / ".github/workflows/ci.yml").read_text())
+
+    def test_weakened_test_passes_are_refused(self):
+        texts = {"release.sh": (ROOT / "scripts/release.sh").read_text(),
+                 "ci.yml": (ROOT / ".github/workflows/ci.yml").read_text()}
+        changes = [(file, f'{flag} "${half}"', f'{extra} {flag} "${half}"')
+                   for file, half in (("ci.yml", "half"), ("release.sh", "HALF")) for flag in ("-skip", "-run")
+                   for extra in ("-run ^TestOnlyThis", "-skip=^TestNotThis", "-short")]
+        changes += [("ci.yml", f'-race -count=1 -timeout 20m {flag} "$half"', f'-count=1 -timeout 20m {flag} "$half"')
+                    for flag in ("-skip", "-run")]
+        changes += [("release.sh", f'-count=1 -timeout 20m {flag} "$HALF"', f'-timeout 20m {flag} "$HALF"')
+                    for flag in ("-skip", "-run")]
+        for file, old, new in changes:
+            with self.subTest(file=file, new=new):
+                self.assertEqual(texts[file].count(old), 1)
+                changed = dict(texts, **{file: texts[file].replace(old, new)})
+                with self.assertRaisesRegex(AssertionError, "test passes changed"):
+                    self.check_test_passes(changed["release.sh"], changed["ci.yml"])
 
     def test_server_scoring_constant_follows_the_release_tag(self):
         live = (ROOT / "desktop/internal/raid/upload/server_scoring_live.go").read_text()
@@ -120,11 +224,130 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertRegex(live, r"(?m)^const ServerScoringLive = true$")
         self.assertRegex(off, r"(?m)^const ServerScoringLive = false$")
         tagged = re.findall(r"(?<![-\w])-tags (\S+)", (ROOT / "scripts/release.sh").read_text())
-        self.assertEqual(tagged, ["serverscoringlive"] * 3, tagged)
+        self.assertEqual(tagged, ["serverscoringlive"] * 4, tagged)
         # CI's private Windows build is the same binary the release builds.
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         builds = re.findall(r"(?m)^\s*go build .*RelaxCoach\.exe.*$", workflow)
         self.assertTrue(builds and all("-tags serverscoringlive " in b for b in builds), builds)
+
+    def test_client_id_goes_into_the_app_build_only(self):
+        for text in (CLIENT_ID + "\n", CLIENT_ID, CLIENT_ID + "\r\n"):
+            with self.subTest(text=text):
+                result, log = self.run_release("1.9.8", client_file=text)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(len(log), 1)
+                build = [line for line in self.order if line.startswith("go|build ")]
+                self.assertEqual(len(build), 1)
+                self.assertIn(f" -ldflags -H windowsgui -X main.warcraftLogsClientID={CLIENT_ID} -o ", build[0])
+                # Without -trimpath Go records -ldflags in the exe, and the
+                # search for the ID there would pass for a renamed variable.
+                self.assertIn(" -trimpath ", build[0])
+                self.assertEqual([line for line in self.order if CLIENT_ID in line], build)
+                self.assertIn("client ID set.", result.stdout)
+                self.assertNotIn("TEST PACKAGE", result.stdout)
+
+    def test_no_good_client_id_stops_before_the_tests(self):
+        file, opt_out = "RELAX_WCL_CLIENT_ID_FILE", "RELAX_NO_WCL_CLIENT_ID"
+        malformed = "does not hold one well-formed client ID"
+        cases = {
+            "not set": ({"settings": {file: None}}, "set RELAX_WCL_CLIENT_ID_FILE"),
+            "set empty": ({"settings": {file: ""}}, "set RELAX_WCL_CLIENT_ID_FILE"),
+            "opt-out is not 1": ({"settings": {file: None, opt_out: "0"}}, "set RELAX_WCL_CLIENT_ID_FILE"),
+            "both settings": ({"settings": {opt_out: "1"}}, "both set"),
+            "no such file": ({"client_file": None}, "does not exist"),
+            "a folder": ({"settings": {file: "{root}/dist"}}, "does not exist"),
+            "the ID itself instead of a file": ({"settings": {file: CLIENT_ID}}, "does not exist"),
+            "empty file": ({"client_file": ""}, malformed),
+            "one digit short": ({"client_file": CLIENT_ID[:-1]}, malformed),
+            "one digit more": ({"client_file": CLIENT_ID + "0"}, malformed),
+            "not hexadecimal": ({"client_file": CLIENT_ID.replace("a", "g")}, malformed),
+            "no dashes": ({"client_file": CLIENT_ID.replace("-", "")}, malformed),
+            "quoted": ({"client_file": f'"{CLIENT_ID}"'}, malformed),
+            "another -X behind it": ({"client_file": CLIENT_ID + " -X main.Version=0"}, malformed),
+            "a second line": ({"client_file": f"{CLIENT_ID}\n{CLIENT_ID}\n"}, malformed),
+            "a zero byte inside": ({"client_file": CLIENT_ID[:9].encode() + b"\0" + CLIENT_ID[9:].encode()}, malformed),
+            "a zero byte at the end": ({"client_file": CLIENT_ID.encode() + b"\0"}, malformed),
+            "UTF-16": ({"client_file": CLIENT_ID.encode("utf-16-le")}, malformed),
+            "UTF-16 with a byte order mark": ({"client_file": CLIENT_ID.encode("utf-16")}, malformed),
+            "two line endings": ({"client_file": CLIENT_ID + "\n\n"}, malformed),
+            "a bare carriage return": ({"client_file": CLIENT_ID + "\r"}, malformed),
+            "a Windows byte order mark": ({"client_file": b"\xef\xbb\xbf" + CLIENT_ID.encode()}, malformed),
+        }
+        if os.geteuid() != 0:  # root reads any file
+            cases["unreadable"] = ({"settings": {file: "unreadable"}}, "cannot be read")
+        for name, (kwargs, message) in cases.items():
+            with self.subTest(name):
+                result, log = self.run_release("1.9.8", **kwargs)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+                self.assertEqual((self.order, log), ([], []), "a long step ran")
+
+    def test_package_without_client_id_says_so_first_and_last(self):
+        result, _ = self.run_release("1.9.8", settings={"RELAX_WCL_CLIENT_ID_FILE": None, "RELAX_NO_WCL_CLIENT_ID": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        last = result.stdout.splitlines()[-1]
+        self.assertIn("TEST PACKAGE, do not publish", last)
+        self.assertIn("without the Warcraft Logs client ID", last)
+        # A release that stops half way has said it too, before any long step.
+        for stop in ({"npm": "exit 3\n"}, {"gate_rc": 23}):
+            stopped, _ = self.run_release("1.9.8", settings={"RELAX_WCL_CLIENT_ID_FILE": None, "RELAX_NO_WCL_CLIENT_ID": "1"}, **stop)
+            self.assertNotEqual(stopped.returncode, 0)
+            self.assertEqual(stopped.stdout.count("TEST PACKAGE, do not publish"), 1, stopped.stdout)
+        result, _ = self.run_release("1.9.8", settings={"RELAX_WCL_CLIENT_ID_FILE": None, "RELAX_NO_WCL_CLIENT_ID": "1"})
+        self.assertEqual([line.split()[0] for line in self.order], ["npm|ci", "go|test", "go|test", "go|build"])
+        self.assertNotIn("-X", self.order[-1])
+
+    def test_exe_without_the_client_id_stops_the_release(self):
+        source = (ROOT / CLIENT_SOURCE).read_text()
+        self.assertEqual(source.count("\nvar warcraftLogsClientID string\n"), 1)
+        result, log = self.run_release("1.9.8", source=source.replace("warcraftLogsClientID", "reportClientID"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("the built app does not contain it", result.stderr)
+        self.assertEqual(log, [])
+
+    def test_raid_page_that_asks_for_an_id_stops_the_release(self):
+        # "none": the test is gone, and go test exits 0; "late": it passed, and go test still failed
+        for page_rc in (1, "none", "late"):
+            with self.subTest(page_rc=page_rc):
+                result, log = self.run_release("1.9.8", page_rc=page_rc)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("the raid page of the built app", result.stderr)
+                self.assertEqual(log, [])
+        self.assertIn("\nfunc TestReleaseExeRaidPage(", (ROOT / "desktop/raid_release_exe_test.go").read_text())
+
+    def test_client_id_stays_out_of_build_errors_and_traces(self):
+        # run_release looks for the ID in all output.
+        result, log = self.run_release("1.9.8", build_rc=7)
+        self.assertEqual(result.returncode, 7)
+        self.assertIn("link failed:", result.stderr)
+        self.assertIn("[client ID]", result.stderr)
+        self.assertEqual(log, [])
+        result, _ = self.run_release("1.9.8", trace=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("+ RAID=yes", result.stderr, "the trace was not on")
+
+    def test_client_id_file_is_read_once(self):
+        # A file emptied after the check gave a finished build without the ID.
+        result, _ = self.run_release("1.9.8", empty_after_read=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        build = [line for line in self.order if line.startswith("go|build ")]
+        self.assertEqual(len(build), 1)
+        self.assertIn(f" -X main.warcraftLogsClientID={CLIENT_ID} ", build[0])
+
+    def test_client_id_is_not_exported_by_bash_a(self):
+        # The go stub refuses to run with CLIENT_ID in its environment.
+        result, log = self.run_release("1.9.8", allexport=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(log), 1)
+
+    def test_client_id_form_is_the_one_the_app_accepts(self):
+        client = (ROOT / "desktop/internal/raid/wclog/client.go").read_text()
+        match = re.search(r"clientID\s+= regexp\.MustCompile\(`([^`]+)`\)", client)
+        assert match is not None, "wclog's client ID pattern not found"
+        form = match.group(1)
+        self.assertEqual((form[0], form[-1]), ("^", "$"))
+        self.assertIn(f'rb"{form[1:-1]}(\\r?\\n)?"', (ROOT / "scripts/release.sh").read_text())
 
     def test_failed_npm_install_stops_before_go(self):
         result, log = self.run_release("1.8.2", npm="exit 3\n")

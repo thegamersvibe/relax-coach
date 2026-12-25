@@ -18,7 +18,7 @@ func TestClassSpellsValidation(t *testing.T) {
 		{"empty source", strings.Replace(row, "synthetic public spell data", " ", 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			b := []byte(`{"schema":1,"version":"1.0.0","source":"synthetic","spells":[` + tc.rows + `]}`)
 			if err := os.WriteFile(filepath.Join(dir, "class-spells.json"), b, 0600); err != nil {
 				t.Fatal(err)

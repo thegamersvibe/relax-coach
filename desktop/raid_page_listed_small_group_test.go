@@ -12,8 +12,8 @@ import (
 )
 
 // raidListedTrashLogZone is raidListedTrashLog with the zone line's name
-// either written or nil (ZONE_CHANGE,99,nil,1): a log that names the run
-// nowhere leaves the listing title to the configured label or the id.
+// either written or nil (ZONE_CHANGE,99,nil,1): the configured label titles
+// the listing either way.
 func raidListedTrashLogZone(t *testing.T, members int, named bool) []byte {
 	t.Helper()
 	var raw bytes.Buffer
@@ -43,7 +43,7 @@ func raidListedTrashLogZone(t *testing.T, members int, named bool) []byte {
 // package does: at raid_group_size_above (5) or fewer the run gets no
 // listed-raid no-boss notice; one member more makes it the listed raid. The
 // configured label names a listed map whatever the run's size (a small run is
-// no raid, but the map is listed); a zone name in the log still names the run.
+// no raid, but the map is listed) and whatever zone name the log writes.
 func TestRaidPageListedSmallGroupReadsUnlisted(t *testing.T) {
 	accountConfigEnv(t)
 	c := raidPrepConfig(t)
@@ -59,8 +59,8 @@ func TestRaidPageListedSmallGroupReadsUnlisted(t *testing.T) {
 	}{
 		{5, false, "Configured Training Label", false},
 		{6, false, "Configured Training Label", true},
-		{5, true, "Training Instance", false},
-		{6, true, "Training Instance", true},
+		{5, true, "Configured Training Label", false},
+		{6, true, "Configured Training Label", true},
 	} {
 		t.Run(fmt.Sprintf("members=%d/named=%v", tc.members, tc.named), func(t *testing.T) {
 			pages, err := readRaidPages(bytes.NewReader(raidListedTrashLogZone(t, tc.members, tc.named)), nil, c)

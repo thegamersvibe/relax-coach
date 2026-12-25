@@ -75,6 +75,17 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		switch name {
+		case "encounters-enabled.json", "enchants.json", "prep-rules.json":
+			var d map[string]any
+			if err := json.Unmarshal(b, &d); err != nil {
+				return nil, err
+			}
+			trimLongLists(name, d)
+			if b, err = json.Marshal(d); err != nil {
+				return nil, err
+			}
+		}
 		files[name] = b
 	}
 	return files, nil
@@ -158,6 +169,7 @@ func TestScoringFixture(t *testing.T) {
 	full.SpecIDs.Classes = small.SpecIDs.Classes
 	full.Support.Effects = small.Support.Effects
 	full.TalentNodes = small.TalentNodes
+	requireTrimmedLists(t, &full, &small)
 	if !reflect.DeepEqual(full, small) {
 		t.Fatal("compact fixture changed unrelated configuration")
 	}

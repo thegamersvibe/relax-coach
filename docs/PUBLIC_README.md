@@ -2,7 +2,31 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-1.9.20.zip` on [release v1.9.20](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.20). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-2.0.0.zip` on [release v2.0.0](https://github.com/thegamersvibe/relax-coach/releases/tag/v2.0.0). A current release need not contain a Coach-only ZIP.
+
+## What's new in v2.0.0
+
+- **For officers: open a raid from a Warcraft Logs report.** No combat log on your PC? On the **Raids** page, open **Import from Warcraft Logs**, paste the report link and press **Import report**. The first time, your browser opens so you can log in to Warcraft Logs and allow it. The app rebuilds a combat log from the report and scores it.
+- **An imported report is only for looking.** Nothing from it is saved or uploaded to the guild, and the rebuilt log is deleted when the app closes. It covers only the report's pulls, so scores can differ slightly from the original log's. If the report holds more than one raid, the page says how many: choose one under **Night**.
+- **The Raids page finds your log.** It names the newest combat log, also when the Warcraft Logs app has moved it to its `warcraftlogsarchive` folder, and **Choose combat log** opens there with that log filled in. A log that starts with a visit without a boss now opens on the first raid with a finished boss pull. If that raid can't be scored, you see the reason.
+- **Raids and dungeons the app knows have their English name in the night list, on every game client.** For example Hyjal Summit instead of The Rootspire. Since 1.9.10 the list showed the last zone name in the log.
+- **Coach finds your spec from your talents.** It compares them with every guide for your class. While several guides fit, it only names a talent they agree on; otherwise it asks for your spec. `/coach spec <id>` sets it yourself, `/coach spec auto` clears that again: a spec you picked in GearQuest then comes first, otherwise your talents count.
+- **Coach reads more of your character.** Professions, reputation and trainer skills were not read on Forever before. Now they are, and what Coach can't read, for example in a closed group on the Skills or Reputation page, counts as unknown instead of missing.
+- **Coach checks your profession rank.** It says you can craft an item, if you know the recipe, only when your rank is high enough, and it no longer suggests gear when it knows your professions don't let you wear it, such as Goblin Rocket Boots without Engineering.
+- **Druids: new Balance and Restoration talent guides.** They match the game's current talents, with advice at every level from 10 to 60.
+- **`/relax export` lists new bank items sooner.** Gear you put in the bank could be missing after a short visit, because the rest of the bank was still loading. Now it is added right away. If Coach notices that it could not read a bank, the box says so. If it still has an older list of that bank, the box only shows the older date.
+- **Raid scoring is now 1.12.0. Four things change in how deaths are judged:**
+  - Time spent dead no longer counts against a tank who loses the boss, or a player who pulls aggro.
+  - Healing priests are judged at the hit that killed them, not 15 seconds later when their spirit ends.
+  - The last, deadly tick of a ground effect counts if the player had the full warning.
+  - A death to the second hit of the same boulder counts as the player's mistake.
+- **Two fights have a second boss.** The tank who holds Foglurker (Old Gloomlurker) or Darlissa (Torment of the Sayaad) is now scored as a tank there, not as a player on adds.
+- **Activity and mana, for players who die.** Acting and dying right at the pull now usually gives 0 Activity where there is a public number for your spec, instead of leaving it out. There is still no Activity when there was too little healing to do, or on a wipe without comparable players. An open channel no longer counts up to the player's death. A healer's own death no longer makes his comparison easier, but if he dies twice in one pull, the second death can still take back what the first one cost him. A healer who runs dry and dies within 2.5 seconds is now charged for an unused mana potion, the gap we named in 1.9.20.
+- **The weights and prices did not change.** Old nights keep their score until they are scored again, so the same night can differ between the site and the app. The guild site gets the new scoring with its own update; the app on your own PC uses it after this one.
+- **A one-hit pull no longer costs the night its fight details.** A trash pull that was over in a single hit could stop the details of all fights that night from being uploaded.
+- **Update from 1.9.20, 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **2.0.0**. Relax Raid (`0.3.6`), Relax Journey (`4.00.04`), guide content (`4.00.14`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **The new Coach parts are alpha, by the owner's decision.** They were tried in the game with one character, a level 60 Protection Warrior. Coach read all his talents and all five profession ranks, and listed every piece of gear in the five tabs of his character bank. That included a newly added piece, and the list was still complete after a one-second visit right after login. A piece put in and taken straight out did not stay on it. Coach also noticed a closed Reputation group and listed the skills left at the warrior trainer. It logged no error. Not checked in the game yet: finding the spec from the talents, the new druid guides, the advice on gear you can craft or wear with your professions, a closed Skills group, the account bank, the note for a bank that could not be read, pet and profession trainers, other classes, and characters below level 60. The Warcraft Logs import was tried with one real report. Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.20
 
@@ -23,7 +47,7 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 ## What's new in v1.9.19
 
 - **Copy your character to the guild site: `/relax export`.** Type it in game and Relax Coach opens a box with one line of text: your class, race, level and talents, the gear you wear, and the gear in your bags and bank. The text is already selected: press Ctrl+C. Then open a My BiS page on the guild site, choose **Import from addon** and paste it. `/relax sim` opens the same box. If items are still loading, the chat says so; try again in a moment. If your talents can't be read, for example because a talent change isn't applied yet, the box says so and the rest is still exported.
-- **The bank needs one visit.** It is included only after you have opened it once in game with this version, on that character, and kept it open for about two seconds. If the box still says the bank was not read, keep the bank open for five seconds and export again. The export then shows the bank as it was when Coach last read it, and the box gives the date and time, with a second date when the account bank was last read on an earlier visit. Only gear is listed, from bags and bank alike: no shirts, tabards, ammo, bags or materials.
+- **The bank needs one visit.** It is included only after you have opened it once in game with this version, on that character, and kept it open for about two seconds. If the box still says the bank was not read, keep the bank open for five seconds and export again. A later visit can need the five seconds too, if one of your bank tabs is empty. The export then shows the bank as it was when Coach last read it, and the box gives the date and time, with a second date when the account bank was last read on an earlier visit. Only gear is listed, from bags and bank alike: no shirts, tabards, ammo, bags or materials.
 - **The addon sends nothing anywhere.** You paste the text yourself. The last bank read is kept in Coach's own saved settings on your PC.
 - **Guild site.** It offers the **Import from addon** button once its own update is live. Until then there is nowhere to paste the text.
 - Correction to the 1.9.17 and 1.9.18 notes: Mechanics wasn't empty on those bosses before. Deaths and boss swings already counted; those versions added avoidable damage, for eligible roles, when max health is known.
@@ -329,7 +353,7 @@ The Windows executable is unsigned. Follow your usual antivirus review process; 
 
 - `/coach` — open/close the advice window.
 - `/coach top` — show the top three findings.
-- `/coach spec <id|auto>` — select your intended specialization.
+- `/coach spec <id|auto>` — select your intended specialization. With `auto`, Coach reads the spec from your talents and asks when several fit.
 - `/coach macros` — create/update matching `FC ` macro templates for your class, out of combat. Ctrl is the primary modifier. Matching template names may be overwritten: rename customized macros first. Drag new macros to your own action bars.
 
 Coach provides gear, build, training, class-quest and leveling advice plus session estimates. Current talent data contains 28 standard plans; specialty/hybrid gaps remain. Usability and movement-derived metrics are estimates, not a combat log.

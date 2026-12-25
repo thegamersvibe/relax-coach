@@ -3385,5 +3385,11 @@
     "new": "died[id] -= 0",
     "killed_by": "TestHealthAfterTheSpiritIsANewLife",
     "rule": "1.14.0: health after the spirit's end is a new life at once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if p.ID == id {",
+    "new": "if len(id) >= len(p.ID) && id[:len(p.ID)] == p.ID {",
+    "killed_by": "TestLoadersRefuseGearingStyleIDs"
   }
 ]

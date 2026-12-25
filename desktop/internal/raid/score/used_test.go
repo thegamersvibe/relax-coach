@@ -70,7 +70,7 @@ func usedConfig(t *testing.T, doc map[string]any) cfg.Config {
 		t.Fatal(err)
 	}
 	files["prep-rules.json"] = &fstest.MapFile{Data: b}
-	c, err := cfg.LoadFS(files)
+	c, err := loadRules(t, files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

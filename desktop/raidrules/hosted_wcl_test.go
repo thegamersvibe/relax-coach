@@ -95,7 +95,7 @@ func TestHostedStoresWarcraftLogsFixture(t *testing.T) {
 }
 
 // releasedFileSource is the file-level source and damage-mode check of every
-// released loader up to 1.9.18, verbatim from cfg/forever.go before the pair.
+// released loader up to 1.9.19, verbatim from cfg/forever.go before the pair.
 func releasedFileSource(b *cfg.ForeverBaseline) error {
 	if b.Source.Name != "Forever Logs" || (b.Source.URL != "https://foreverlogs.gg" && !strings.HasPrefix(b.Source.URL, "https://foreverlogs.gg/")) {
 		return fmt.Errorf("source: expected Forever Logs attribution")
@@ -106,7 +106,7 @@ func releasedFileSource(b *cfg.ForeverBaseline) error {
 	return nil
 }
 
-// An app up to 1.9.18 refuses the Warcraft Logs body and keeps its cached
+// An app up to 1.9.19 refuses the Warcraft Logs body and keeps its cached
 // Forever Logs copy, tag included, so it never loses its baseline. The
 // released loader is this loader with the file-source and damage-mode checks
 // it shipped.

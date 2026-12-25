@@ -10,6 +10,7 @@ import (
 )
 
 func TestA04Barrier(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"dps", "tank"} {
 		for _, external := range []bool{false, true} {
 			key := "boss_damage"

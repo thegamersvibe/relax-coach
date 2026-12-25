@@ -12,6 +12,7 @@ import (
 // valid siblings still apply. The shared parser does this for every soft
 // section.
 func TestHostedDuplicateKeyDropsEveryOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, section := range []string{`{"killsOnly":true,"killsOnly":false}`, `{"killsOnly":false,"killsOnly":true}`, `{"killsOnly":true,"killsOnly":true}`} {
 		c, err := cfg.LoadHostedFS(shippedRules, nightDocument(t, section))
 		if err != nil {
@@ -64,6 +65,7 @@ func TestHostedDuplicateKeyDropsEveryOccurrence(t *testing.T) {
 // enabled}]: the id is the harmful aura on the raid member, which joins
 // scoring.healer.dispel_off_auras. The old name is an unknown key.
 func TestHostedDispelDebuffs(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadHostedFS(shippedRules, healerDocument(t, `{"dispelDebuffs":[{"auraId":1258971,"enabled":false},{"auraId":1272973,"enabled":true}]}`))
 	if err != nil {
 		t.Fatal(err)

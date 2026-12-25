@@ -37,6 +37,7 @@ func died(at int64, p model.Actor) model.Event {
 // revival, with and without public numbers: time dead counts for a healer as
 // it does for everyone, and need time does not depend on his own life.
 func TestHealerDeathNeverRaisesScore(t *testing.T) {
+	t.Parallel()
 	for _, cells := range []struct {
 		name string
 		rows []shareCell
@@ -86,6 +87,7 @@ func TestHealerDeathNeverRaisesScore(t *testing.T) {
 // death that cuts the dry episode under its least length must not put the
 // casts made in it back into his share.
 func TestDyingWhileDryNeverRaisesActivity(t *testing.T) {
+	t.Parallel()
 	c := shareConfig(t, nil)
 	alive := shareFight(true, shareRow{"healer", "PRIEST.holy", 20000}, shareRow{"dps", "WARRIOR.fury", 60000}, shareRow{"healer", "PRIEST.holy", 40000})
 	me := alive.Players[0]
@@ -138,6 +140,7 @@ func TestDeathInShortForcedIdleNeverRaisesActivity(t *testing.T) {
 // Need is another player's: a healer hurt alone has nobody to heal but
 // himself, and his death must not be able to end it.
 func TestHealerNeedIsAnotherPlayer(t *testing.T) {
+	t.Parallel()
 	c := shareConfig(t, shareCells)
 	f := healerPull(false, false, true)
 	if n := shareParts(t, f, c)[0].Evidence.Counts; n["need_ms"] != 0 {

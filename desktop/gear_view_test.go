@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -149,5 +150,92 @@ func TestGearViewPercentClampAndHiddenBagPercent(t *testing.T) {
 	if !strings.Contains(text, "about +>100%") || !strings.Contains(text, "+>100%</div>") || strings.Contains(text, "300%") ||
 		strings.Contains(text, "about +20%") {
 		t.Fatal("report shows an unclamped or hidden percentage")
+	}
+}
+
+// While several talent guides fit, the addon saves the source "unclear": the report must not show the spec as certain.
+func TestReportSaysSpecNotSureYet(t *testing.T) {
+	for source, want := range map[string]string{"unclear": " · not sure yet</span>", "default": " · default</span>", "talents": "</span>", "manual": "</span>"} {
+		c := gearTestChar(t, `snapshot={name="Probe",level=22,class="PALADIN",xpMax=10000}, gear={status="ok",spec="holy",specSource="`+source+`",slots={}}`)
+		html, err := renderReportBody(View{Chars: []CharView{c}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(html, `Where the spec came from: `+source+`">Spec <b>Holy</b>`+want) {
+			t.Errorf("%s: spec chip should end in %q", source, want)
+		}
+	}
+}
+
+// bagCard renders the report and returns the "Already in your bags" card.
+func bagCard(t *testing.T, c CharView) string {
+	t.Helper()
+	html, err := renderReportBody(View{Chars: []CharView{c}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, card, found := strings.Cut(html, "<h3>Already in your bags</h3>")
+	card, _, closed := strings.Cut(card, "</div>")
+	if !found || !closed {
+		t.Fatal("no bags card in the report")
+	}
+	return strings.TrimSpace(card)
+}
+
+func bagChar(t *testing.T, owned string) CharView {
+	t.Helper()
+	return gearTestChar(t, `snapshot={name="Probe",level=60,class="WARRIOR",
+		equipped={[1]={id=1001},[2]={id=1002},[5]={id=1003}}, equipmentState={[1]="equipped",[2]="equipped",[5]="equipped"}},
+		gear={status="ok",slots={[1]={scoreStatus="known"},[2]={scoreStatus="known"},[5]={scoreStatus="known"}},owned={`+owned+`}}`)
+}
+
+// test/gear_owned_save.lua is what the addon's Gear.lua really saves: test/gear_test.py runs it and compares.
+func TestGearViewBagNoteFromAddonSave(t *testing.T) {
+	data, err := os.ReadFile("../test/gear_owned_save.lua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := ParseSavedVariables(string(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chars := buildChars(M(vars["ForeverCoachDB"]))
+	if len(chars) != 1 {
+		t.Fatalf("character count = %d", len(chars))
+	}
+	want := `<ul class="owned"><li><b>Plain Neck</b> → Neck <span class="gscore">about &#43;50%</span></li>` +
+		`<li><b>Bag Helm</b> → Head <span class="gscore">about &#43;67%</span> <span class="gscore">(needs Blacksmithing 225 to wear it; check your rank)</span></li></ul>`
+	if got := bagCard(t, chars[0]); got != want {
+		t.Fatalf("bags card:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestGearViewBagItemsWithNoteComeLast(t *testing.T) {
+	c := bagChar(t, `{name="A",label="Head",gain=90,note="first note"},{name="B",label="Neck",gain=40},
+		{name="C",label="Chest",gain=30,note="second note"},{name="D",label="Chest",gain=20}`)
+	var got string
+	for _, o := range c.Owned {
+		got += o.Name
+	}
+	if got != "BDAC" {
+		t.Fatalf("bag items in order %s, want BDAC: those with a note last, otherwise as saved", got)
+	}
+}
+
+func TestGearViewBagNoteIsText(t *testing.T) {
+	card := bagCard(t, bagChar(t, `{name="A",label="Head",gain=90,pctHidden=true,note="needs <b>Smithing</b> 225"}`))
+	if !strings.Contains(card, `<span class="gscore">(needs &lt;b&gt;Smithing&lt;/b&gt; 225)</span>`) || strings.Contains(card, "<b>Smithing") {
+		t.Fatalf("note is not shown as plain text: %s", card)
+	}
+}
+
+// The expected text is the card as 2.0.0 writes it.
+func TestGearViewBagCardWithoutNoteUnchanged(t *testing.T) {
+	want := `<ul class="owned"><li><b>A</b> → Head <span class="gscore">about &#43;&gt;100%</span></li><li><b>B</b> → Neck </li></ul>`
+	for _, note := range []string{"", `,note=""`} {
+		got := bagCard(t, bagChar(t, `{name="A",label="Head",gain=250`+note+`},{name="B",label="Neck",gain=40,pctHidden=true`+note+`}`))
+		if got != want {
+			t.Errorf("bags card without a note (%q):\n got %s\nwant %s", note, got, want)
+		}
 	}
 }

@@ -210,7 +210,7 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
    <div class="chips">
     <span class="chip">{{.Race}} <b>{{title .Class}}</b></span>
     <span class="chip">{{.Faction}}</span>
-    <span class="chip" title="Where the spec came from: {{.SpecSource}}">Spec <b>{{title .Spec}}</b>{{if eq .SpecSource "default"}} · default{{end}}</span>
+    <span class="chip" title="Where the spec came from: {{.SpecSource}}">Spec <b>{{title .Spec}}</b>{{if eq .SpecSource "default"}} · default{{else if eq .SpecSource "unclear"}} · not sure yet{{end}}</span>
     {{if .Zone}}<span class="chip">In <b>{{.Zone}}</b></span>{{end}}
     {{if .Guide}}<span class="chip" title="Relax Journey step {{.GuideStep}}">Relax Journey <b>{{.Guide}}</b>{{if .GuideStep}} · step {{.GuideStep}}{{end}}</span>{{end}}
    </div>
@@ -251,7 +251,7 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
 
    {{if .Owned}}<div class="card">
     <h3>Already in your bags</h3>
-    <ul class="owned">{{range .Owned}}<li><b>{{.Name}}</b> → {{.Slot}} {{if .GainText}}<span class="gscore">about {{.GainText}}</span>{{end}}</li>{{end}}</ul>
+    <ul class="owned">{{range .Owned}}<li><b>{{.Name}}</b> → {{.Slot}} {{if .GainText}}<span class="gscore">about {{.GainText}}</span>{{end}}{{if .Note}} <span class="gscore">({{.Note}})</span>{{end}}</li>{{end}}</ul>
    </div>{{end}}
 
    {{if gt (len .Findings) 3}}

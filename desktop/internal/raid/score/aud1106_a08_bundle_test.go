@@ -29,6 +29,7 @@ func a08FightGap(enc, spell int64, role string, n int, gapMs int64) model.Fight 
 }
 
 func TestA08ListedRolesAndDamageOnly(t *testing.T) {
+	t.Parallel()
 	c := officerConfig(t, "")
 	for _, tc := range []struct {
 		enc, id int64
@@ -65,6 +66,7 @@ func TestA08ListedRolesAndDamageOnly(t *testing.T) {
 }
 
 func TestA08OfficerStates(t *testing.T) {
+	t.Parallel()
 	f := a08Fight(3344, 1315458, "dps", 1)
 	var last model.NightScore
 	for _, tc := range []struct {

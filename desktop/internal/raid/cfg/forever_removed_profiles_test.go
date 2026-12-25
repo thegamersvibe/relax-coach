@@ -40,6 +40,7 @@ func profileCell(class, spec, profile string) map[string]any {
 
 // Only the five former ids are forgiven, and only as they were valid before.
 func TestForeverRemovedProfilesStayStrictOtherwise(t *testing.T) {
+	t.Parallel()
 	if _, err := cfg.LoadFS(foreverWithCells(t, profileCell("PALADIN", "Shockadin", "PALADIN.shockadin"))); err != nil {
 		t.Fatalf("former profile refused: %v", err)
 	}

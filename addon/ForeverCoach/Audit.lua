@@ -20,8 +20,12 @@ local function recentSessions(c, n)
     return out
 end
 
-local function specOk(m, spec)
+local function specOk(m, spec, fits)
     if not m.specs then return true end
+    if fits then -- Coach can't tell the spec: only what every spec that fits needs
+        for _, s in ipairs(fits) do if not specOk(m, s) then return false end end
+        return true
+    end
     for _, s in ipairs(m.specs) do if s == spec then return true end end
     return false
 end
@@ -40,16 +44,18 @@ function A:Run(c)
     if not snap then return F end
     local lvl, cls = snap.level or 1, snap.class
     local spec = gear.spec
+    local CANT_TELL = "Coach can't tell your spec yet. "
 
     -- Build: talent points and the guide's order
     local unspent = snap.talents and snap.talents.unspent
     local plan = c.talentPlan
-    if type(unspent) == "number" and unspent > 0 and lvl >= 10 then
+    if type(unspent) == "number" and unspent > 0 then -- below level 10 too: the legacy perk Talented gives points early
         local fix = "Open talents (N) and spend them"
-        if plan and plan.next then fix = "Next per guide: " .. plan.next.name .. " (" .. tostring(plan.source) .. ")" end
+        if plan and plan.next then fix = "Next per guide: " .. plan.next.name .. " (" .. tostring(plan.source) .. ")"
+        elseif plan and plan.unclear and plan.forks then fix = CANT_TELL .. FC.Gear:AskSpec(cls, plan.unclear) end
         add(F, 80 + math.min(unspent, 4) * 4, "Build", unspent .. " unspent talent point" .. (unspent > 1 and "s" or ""), fix, { kind = "talent" })
-    elseif plan and plan.next and plan.detailed then
-        add(F, 35, "Build", "Talents differ from the guide at level " .. plan.next.level, "Guide wants " .. plan.next.name .. " (" .. tostring(plan.source) .. "). Respec only if it's cheap.")
+    elseif type(unspent) == "number" and plan and plan.next and plan.detailed and not plan.gaps and not plan.unclear then -- unreadable points may be unspent
+        add(F, 35, "Build", "Talents differ from the guide at level " .. (plan.next.level + (plan.early or 0)), "Guide wants " .. plan.next.name .. " (" .. tostring(plan.source) .. "). Respec only if it's cheap.")
     end
     if plan and plan.detailed and (plan.offPlan or 0) >= 2 then
         add(F, 20, "Build", plan.offPlan .. " talent points outside the guide's plan", "Fine if intentional; " .. tostring(plan.source) .. " for the reference order", { why = "low priority: respecs cost gold" })
@@ -59,7 +65,7 @@ function A:Run(c)
     -- quests get their own tip (they need a trip); missed trainer skills are grouped into one tip
     local missedTrainer, trainerTop = {}, 0
     for _, m in ipairs(FC:Rules().spellMilestones or {}) do
-        if m.class == cls and lvl >= m.level and specOk(m, spec) and raceOk(m, snap.race) then
+        if m.class == cls and lvl >= m.level and specOk(m, spec, gear.fits) and raceOk(m, snap.race) then
             local known, answered = false, false
             for _, id in ipairs(m.spellIds or { m.spellId }) do
                 local k = snap.spells and snap.spells[id]
@@ -87,7 +93,7 @@ function A:Run(c)
             "Visit your class trainer", { kind = "train" })
     end
 
-    -- Build: trainer (class trainers only; cleared by TRAINER_UPDATE/CLOSED after buying)
+    -- Build: trainer (class trainers only; cleared by TRAINER_UPDATE after buying)
     local tr = c.trainer
     if tr and (tr.available or 0) > 0 and tr.level == lvl then
         local names = (tr.names and #tr.names > 0) and (": " .. table.concat(tr.names, ", ")) or ""
@@ -105,18 +111,28 @@ function A:Run(c)
         add(F, 15, "Next", "Gear checks off: GearQuest has no " .. tostring(cls) .. " data", "Enable 'GearQuest Forever: " .. tostring(cls) .. "' in AddOns, then /reload")
     elseif gear.slots then
         if gear.specSource == "default" and lvl >= 10 then
-            add(F, 45, "Build", "Gear is scored for the default spec '" .. tostring(spec) .. "'", "Type /coach spec <" .. table.concat(FC.Gear:SpecOptions(cls), "|") .. "> to pick yours")
+            add(F, 45, "Build", "Gear is scored for the default spec '" .. tostring(spec) .. "'", FC.Gear:AskSpec(cls))
+        elseif gear.specSource == "unclear" then
+            add(F, 45, "Build", "Gear is scored for " .. FC.Gear.SpecName(spec) .. " until Coach can tell your spec", FC.Gear:AskSpec(cls, gear.fits))
+        elseif gear.specSource == "talents" and spec == "feral" and lvl >= 10 and FC.Gear:ValidSpec(cls, "bear") then
+            add(F, 15, "Build", "Gear is scored for a Feral cat", "Bear and cat use the same talents. If you tank as a bear, type /coach spec bear")
         end
         -- owned upgrades first: free and instant
         for i, o in ipairs(gear.owned or {}) do
             if i > 3 then break end
-            add(F, 88, "Gear", "Upgrade in your bags: " .. tostring(o.name) .. " for " .. tostring(o.label), o.pctHidden and "Equip it" or ("Equip it (about +" .. FC.Gear.PctText(o.gain) .. " for that slot)"), { where = "in your bags", kind = "gear" })
+            local fix = o.pctHidden and "Equip it" or ("Equip it (about +" .. FC.Gear.PctText(o.gain) .. " for that slot)")
+            -- with a note he may not be able to wear it: below all other gear advice
+            add(F, o.note and 20 or 88, "Gear", "Upgrade in your bags: " .. tostring(o.name) .. " for " .. tostring(o.label),
+                o.note and fix .. " (" .. o.note .. ")" or fix, { where = "in your bags", kind = "gear" })
         end
-        local ownedSlot = {}
-        for _, o in ipairs(gear.owned or {}) do ownedSlot[o.inv] = true end
+        local ownedSlot, ownedItem = {}, {}
+        for _, o in ipairs(gear.owned or {}) do
+            if not o.note then ownedSlot[o.inv] = true end
+            ownedItem[o.id] = true
+        end
         for inv, e in pairs(gear.slots) do
             local b = e.best
-            if b and not ownedSlot[inv] then
+            if b and not ownedSlot[inv] and not ownedItem[b.id] then
                 local gap = e.gapPct
                 local w = KIND_WEIGHT[b.kind] or 0.5
                 -- Gear fills name from an optional fact record; a missing one must not abort the whole audit.
@@ -186,7 +202,7 @@ function A:Run(c)
         local down = stopped / active * 100
         if down >= (T.downtimePct or 30) then
             local fa = snap.skills and snap.skills["First Aid"]
-            local tip = (not fa) and "Learn First Aid and carry bandages; " or ""
+            local tip = (not fa and not snap.skillsUnknown) and "Learn First Aid and carry bandages; " or ""
             local food = (cls == "WARRIOR" or cls == "ROGUE") and "keep food for your level" or "keep food and water for your level"
             add(F, 25 + math.min(down, 60) / 2, "Play", string.format("Standing still %d%% of active play (estimate)", math.floor(down)),
                 tip .. food .. ". Includes looting and vendors, so treat it as a rough signal.", { estimate = true })
