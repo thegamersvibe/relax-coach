@@ -158,3 +158,19 @@ func TestOneSpiritDeathFromTheLog(t *testing.T) {
 		}
 	}
 }
+
+// Back without a resurrection line after his spirit ended, and killed again
+// soon: both deaths are listed, each at its killing hit.
+func TestSecondSpiritDeathFromTheLog(t *testing.T) {
+	lines := []spiritLine{{20000, 0, 5000, "hit"}, {21000, 5000, 5000, "hit"}, {at: 35000, kind: "died"}, {38000, 2100, 5000, "hit"}, {49000, 100, 5000, "hit"}, {50000, 0, 5000, "hit"}}
+	for name, more := range map[string][]spiritLine{"pull ends": nil, "second line": {{at: 55000, kind: "died"}}} {
+		_, night := listedNight(t, spiritLog(t, true, append(slices.Clone(lines), more...)), testConfig(t))
+		var got []int64
+		for _, d := range night["players"].(map[string]any)[multiRelief.Name].(map[string]any)["deaths"].([]any) {
+			got = append(got, int64(d.(map[string]any)["atMs"].(float64)))
+		}
+		if want := []int64{20000, 50000}; !slices.Equal(got, want) {
+			t.Errorf("%s: deaths at %v, want %v", name, got, want)
+		}
+	}
+}

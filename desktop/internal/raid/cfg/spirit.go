@@ -32,7 +32,8 @@ func killingHit(e model.Event) bool {
 // hit is the death itself. The wipe call keeps the death lines (WipeCall).
 // A hit on a priest who is already dead is no death: he is dead from his death
 // line to his revival, or to a line that shows him alive when he can no longer
-// be the spirit (the log may omit a resurrection). The limit runs to the end of
+// be the spirit (the log may omit a resurrection): at once after a line in late,
+// which ended the spirit, else after spiritMaxMs. The limit runs to the end of
 // the pull: a line stored after it takes no death away.
 func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 	late, open = SpiritDeaths(f), map[int]bool{}
@@ -70,6 +71,9 @@ func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 			}
 			delete(hit, id)
 			died[id] = e.TimeMs
+			if _, ended := late[i]; ended {
+				died[id] -= spiritMaxMs // the spirit is over: health after this line is a new life
+			}
 		case killingHit(e):
 			_, body := corpse[i]
 			if _, dead := died[id]; !(body && dead) {

@@ -157,8 +157,9 @@ Priests and healers:
   end his dry stretch. What he heals as a spirit still counts as Activity.
 - The wipe call keeps the death line, because the spirit still heals and the
   raid has not lost him yet.
-- A healer's second death no longer raises his Activity: he is also compared as
-  if he had lived from each of his deaths on, and the lowest score stands. The
+- On the raid logs we have, a healer's second death no longer raises his
+  Activity; an unusual order of log lines still could. He is also compared as if
+  he had lived from each of his deaths on, and the lowest score stands. The
   spirit's own health does not count as his wound being healed there.
 - Dry, then dead too soon for a missed recovery to count by itself: the miss
   stays, also when he uses a recovery item after his revival.

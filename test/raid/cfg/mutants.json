@@ -3378,5 +3378,12 @@
     "new": "if !Monotonic(f.Events) {",
     "killed_by": "TestSpiritHealth",
     "rule": "1.14.0: only a priest has a spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "died[id] -= spiritMaxMs",
+    "new": "died[id] -= 0",
+    "killed_by": "TestHealthAfterTheSpiritIsANewLife",
+    "rule": "1.14.0: health after the spirit's end is a new life at once"
   }
 ]

@@ -147,3 +147,34 @@ func TestSpiritHealth(t *testing.T) {
 		}
 	}
 }
+
+// The line that ends a spirit leaves none behind: health above 0 after it is a
+// new life at once, also without a resurrection line. A further hit at 0 health
+// alone is not.
+func TestHealthAfterTheSpiritIsANewLife(t *testing.T) {
+	t.Parallel()
+	hit := func(at, hp int64) model.Event {
+		e := hitEvent(at, 900, "a")
+		e.InfoUnit, e.HP, e.HPMax = "a", model.Some(hp), model.Some(1000)
+		return e
+	}
+	died := func(at int64) model.Event {
+		return model.Event{TimeMs: at, Kind: model.UnitDied, Dst: model.Actor{ID: "a"}, DiedFlag: model.Some(0)}
+	}
+	first := []model.Event{hit(120000, 0), hit(121000, 1000), died(135000)}
+	for _, tc := range []struct {
+		name string
+		more []model.Event
+		late map[int]int
+		open map[int]bool
+	}{
+		{"killed again, pull ends", []model.Event{hit(138000, 300), hit(149000, 200), hit(150000, 0)}, map[int]int{2: 0}, map[int]bool{5: true}},
+		{"killed again, second line", []model.Event{hit(138000, 300), hit(149000, 200), hit(150000, 0), died(155000)}, map[int]int{2: 0, 6: 5}, map[int]bool{}},
+		{"only a hit when dead", []model.Event{hit(150000, 0)}, map[int]int{2: 0}, map[int]bool{}},
+	} {
+		f := model.Fight{StartMs: 100000, DurationMs: model.Some(60000), Boss: true, Events: append(first[:3:3], tc.more...), Classes: map[string]string{"a": "PRIEST"}}
+		if late, open := cfg.PriestDeaths(f); !reflect.DeepEqual(late, tc.late) || !reflect.DeepEqual(open, tc.open) {
+			t.Errorf("%s: %v %v, want %v %v", tc.name, late, open, tc.late, tc.open)
+		}
+	}
+}
