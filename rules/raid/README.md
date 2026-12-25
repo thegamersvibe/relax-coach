@@ -111,6 +111,8 @@ catalogue's `flask`, `elixir` and `food` items:
 - Two things clear it: leaving an instance that has a difficulty without
   rejoining it within 30 minutes, and a log header that ends a run. A buff
   gained outside after such an exit is kept for the next run.
+- A log header that comes before the next run has begun (only zone lines since
+  its zone line) drops what was kept for that run. It drops nothing else.
 - So a flask drunk inside the first raid, or before a new log header, still
   counts as missing at the second raid when its pull snapshot does not list it.
 - A dungeon visit between the two raids clears too, with or without a fight:

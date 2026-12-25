@@ -10,6 +10,7 @@ local function line(f)
     local s = string.format("|cff%s%s|r  %s", col, f.area, f.text)
     if f.where then s = s .. "  |cff8899aa[" .. f.where .. "]|r" end
     if f.fix and f.fix ~= "" then s = s .. "\n      |cffaaaaaa" .. f.fix .. "|r" end
+    if f.better then s = s .. "\n      |cff888888" .. f.better .. "|r" end
     return s
 end
 
@@ -134,6 +135,7 @@ function L:Text(rows)
         local s = string.format("|cff%s%s|r  %s", COLOR[f.kind] or "ffffff", LABEL[f.kind] or "", f.text)
         if f.where then s = s .. "  |cff8899aa[" .. f.where .. "]|r" end
         if f.fix and f.fix ~= "" then s = s .. "\n      |cffaaaaaa" .. f.fix .. "|r" end
+        if f.better then s = s .. "\n      |cff888888" .. f.better .. "|r" end
         out[#out + 1] = s
     end
     return table.concat(out, "\n\n")
@@ -703,6 +705,7 @@ SlashCmdList.FOREVERCOACH = function(msg)
         for i, f in ipairs(FC:Char().findings or {}) do
             if i > 3 then break end
             FC:Print(f.area .. ": " .. f.text .. (f.where and (" [" .. f.where .. "]") or "") .. (f.fix and (" -> " .. f.fix) or ""))
+            if f.better then FC:Print("  " .. f.better) end
         end
     elseif cmd == "macros" then
         local _, cls = UnitClass("player")

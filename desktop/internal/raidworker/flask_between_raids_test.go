@@ -1,6 +1,10 @@
 package raidworker
 
 import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,8 +14,9 @@ import (
 
 // A buff counts at a pull if its "applied" line comes, in file order, after
 // the last point that cleared preparation (leaving an instance that has a
-// difficulty and not rejoining it within 30 minutes, or a log header that ends
-// a run), and no removal line follows. The trimmed copy carries those lines.
+// difficulty and not rejoining it within 30 minutes, or a log header, see
+// rules/raid/README.md), and no removal line follows. The trimmed copy carries
+// those lines.
 // Every worker run of each log: app = source = copy = want.
 func TestFlaskBetweenRaids(t *testing.T) {
 	const (
@@ -71,12 +76,65 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		{"Q.9.o.x.f.B", "Q 9 W x f B", []string{world + " | " + a0, b1}},
 		{"Q.9.o.x.0.f.B", "Q 9 W x 0 f B", []string{world + " | " + a0, b1}},
 		{"Q.9.o.x.c.f.B", "Q 9 W x c f B", []string{world + " | " + a0, b1}},
+		// Only the flask of a player in raid B's pulls reaches it: "s" is a
+		// stranger's, and from "o" on the raid is another player's.
+		{"stranger's flask in town", "A 0 s B", []string{a0, b0}},
+		{"logger's flask, then a raid without the logger", "PA m f o PB", []string{a0, b0}},
+		// A header drops what a run handed over, also when nothing was read
+		// between the zone line and the header.
+		{"zone line into raid B, header", "A 0 f Z H B", []string{a0, b0}},
+		{"zone line into raid B, exit, header", "A 0 f Z 0 H B", []string{a0, b0}},
+		{"zone line into raid B, two headers", "A 0 f Z H H B", []string{a0, b0}},
+		{"dungeon without a fight, flask, zone line, header", "D c 0 f Z H B", []string{b0}},
+		// It drops nothing else, as before this rule.
+		{"flask before the first raid, zone line, header", "f Z H B", []string{b1}},
+		{"flask in town before the first raid, zone line, header", "0 f Z H B", []string{b1}},
+		{"zone line into raid B, exit, flask, header", "A 0 Z 0 f H B", []string{a0, b1}},
+		{"flask on both sides of the zone line, header", "A 0 f Z 0 f H B", []string{a0, b1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b1TrimEveryRun(t, flaskWire(t, tc.steps), d16gConfig(t), tc.steps, tc.want)
 		})
 	}
 }
+
+// No copy names a player who is only in the gap before its raid.
+func TestCopyLeavesStrangersOut(t *testing.T) {
+	raw := flaskWire(t, "A 0 s f B")
+	runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("runs=%d %v", len(runs), err)
+	}
+	src := filepath.Join(t.TempDir(), "source.log")
+	if err := os.WriteFile(src, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(raw, []byte(flaskStranger.ID)) {
+		t.Fatal("fixture: no stranger")
+	}
+	for i, run := range runs {
+		path, err := trimNight(context.Background(), t.TempDir(), src, run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := bytes.Count(b, []byte(flaskStranger.ID)); n != 0 {
+			t.Errorf("run %d: the copy names the stranger %d times", i, n)
+		}
+		if n := bytes.Count(b, []byte(",900101,")); n != i {
+			t.Errorf("run %d: the copy holds %d flask lines, want %d", i, n, i)
+		}
+	}
+}
+
+// flaskStranger is in no raid; flaskOther raids without the logger.
+var (
+	flaskStranger = model.Actor{ID: "Player-999-FA0057A0", Name: "SampleS-TestRealm", Flags: 0x548}
+	flaskOther    = model.Actor{ID: "Player-999-FA0007E0", Name: "SampleO-TestRealm", Flags: 0x514}
+)
 
 // flaskWire writes one log: a header, then the steps.
 func flaskWire(t *testing.T, steps string) []byte {
@@ -116,6 +174,8 @@ func flaskWire(t *testing.T, steps string) []byte {
 		case "A": // raid A with one boss
 			zone(2981, 242)
 			boss(2981, 3337, 242)
+		case "PA": // raid A, no zone line
+			boss(2981, 3337, 242)
 		case "A2": // raid A again
 			zone(2981, 242)
 			boss(2981, 3338, 242)
@@ -132,8 +192,12 @@ func flaskWire(t *testing.T, steps string) []byte {
 		case "B": // raid B with one boss
 			zone(3052, 243)
 			boss(3052, 3345, 243)
+		case "Z": // the zone line into raid B, nothing after it
+			zone(3052, 243)
 		case "PB": // raid B, no zone line
 			boss(3052, 3345, 243)
+		case "o": // the raid goes on without the logger
+			l.p = flaskOther
 		case "Q": // a pull on map 1 without difficulty: inferred instance
 			boss(1, 700009, 0)
 		case "W": // the outdoor boss (map 1, difficulty 1)
@@ -156,6 +220,11 @@ func flaskWire(t *testing.T, steps string) []byte {
 			info(ms)
 		case "f":
 			flask("SPELL_AURA_APPLIED")
+		case "s": // a stranger's
+			p := l.p
+			l.p = flaskStranger
+			flask("SPELL_AURA_APPLIED")
+			l.p = p
 		case "F":
 			flask("SPELL_AURA_REFRESH")
 		case "r":
