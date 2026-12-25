@@ -4,7 +4,7 @@
   python -I -B test/gear_mutants.py
 
 Each mutant edits a scratch copy of addon/ and test/; the tree itself is never changed."""
-import os, shutil, subprocess, sys, tempfile
+import concurrent.futures, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 MUTANTS = [
@@ -212,23 +212,35 @@ MUTANTS = [
 ]
 
 
+def run(mutant):
+    """(line to print, killed); killed is None when the anchor isn't there exactly once."""
+    name, path, old, new = mutant
+    with tempfile.TemporaryDirectory(prefix='gear-mut-') as d:
+        for sub in ('addon', 'test'):
+            shutil.copytree(os.path.join(ROOT, sub), os.path.join(d, sub))
+        target = os.path.join(d, path)
+        src = open(target, encoding='utf-8').read()
+        if src.count(old) != 1:
+            return f'BROKEN {name}: anchor found {src.count(old)} times', None
+        open(target, 'w', encoding='utf-8').write(src.replace(old, new))
+        r = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', os.path.join(d, 'test', 'gear_test.py')],
+                           capture_output=True, text=True, encoding='utf-8', timeout=300)
+        ok = r.returncode != 0 and 'FAIL ' in r.stdout
+        return ('KILLED ' if ok else 'SURVIVED ') + name, ok
+
+
 def main():
     killed = 0
-    for name, path, old, new in MUTANTS:
-        with tempfile.TemporaryDirectory(prefix='gear-mut-') as d:
-            for sub in ('addon', 'test'):
-                shutil.copytree(os.path.join(ROOT, sub), os.path.join(d, sub))
-            target = os.path.join(d, path)
-            src = open(target, encoding='utf-8').read()
-            if src.count(old) != 1:
-                print(f'BROKEN {name}: anchor found {src.count(old)} times')
+    cores = getattr(os, 'process_cpu_count', os.cpu_count)() or 1
+    pool = concurrent.futures.ThreadPoolExecutor(cores)
+    try:
+        for line, ok in pool.map(run, MUTANTS):  # in the order of the list
+            print(line)
+            if ok is None:
                 return 1
-            open(target, 'w', encoding='utf-8').write(src.replace(old, new))
-            r = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', os.path.join(d, 'test', 'gear_test.py')],
-                               capture_output=True, text=True, encoding='utf-8', timeout=300)
-            ok = r.returncode != 0 and 'FAIL ' in r.stdout
             killed += ok
-            print(('KILLED ' if ok else 'SURVIVED ') + name)
+    finally:
+        pool.shutdown(cancel_futures=True)  # after a stop, start no more entries
     print(f'RESULT: {killed}/{len(MUTANTS)} gear mutants killed')
     return 0 if killed == len(MUTANTS) else 1
 
