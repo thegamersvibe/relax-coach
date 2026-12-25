@@ -242,7 +242,7 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
     {{range $i, $f := .Findings}}{{if lt $i 3}}
     <div class="fix" style="--a:var(--{{$f.Area}})">
      <div class="ico">{{icon $f.Area}}</div>
-     <div><div class="t">{{$f.Text}}{{if $f.Estimate}}<span class="est">estimate</span>{{end}}</div>{{if $f.Fix}}<div class="h">{{$f.Fix}}</div>{{end}}
+     <div><div class="t">{{$f.Text}}{{if $f.Estimate}}<span class="est">estimate</span>{{end}}</div>{{if $f.Fix}}<div class="h">{{$f.Fix}}</div>{{end}}{{if $f.Better}}<div class="gscore">{{$f.Better}}</div>{{end}}
       {{if $f.Where}}<span class="where">{{$f.Where}}</span>{{end}}
       <div class="imp" title="priority">{{range bars $f.Impact}}<i class="{{if .}}on{{end}}"></i>{{end}}</div></div>
      <div class="tag">{{$f.Area}}</div>
@@ -262,7 +262,7 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
     {{range $i, $f := .Findings}}{{if ge $i 3}}
      <div class="fix" data-area="{{$f.Area}}" style="--a:var(--{{$f.Area}})">
       <div class="ico">{{icon $f.Area}}</div>
-      <div><div class="t">{{$f.Text}}{{if $f.Estimate}}<span class="est">estimate</span>{{end}}</div>{{if $f.Fix}}<div class="h">{{$f.Fix}}</div>{{end}}{{if $f.Where}}<span class="where">{{$f.Where}}</span>{{end}}</div>
+      <div><div class="t">{{$f.Text}}{{if $f.Estimate}}<span class="est">estimate</span>{{end}}</div>{{if $f.Fix}}<div class="h">{{$f.Fix}}</div>{{end}}{{if $f.Better}}<div class="gscore">{{$f.Better}}</div>{{end}}{{if $f.Where}}<span class="where">{{$f.Where}}</span>{{end}}</div>
       <div class="tag">{{$f.Area}}</div>
      </div>{{end}}{{end}}
     </div>
@@ -339,5 +339,5 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
   {{if and .BestName .Equipped (gt .GapPct 0)}}<div class="gap">+{{.GapText}}</div>{{end}}
   {{if eq .Status "unknown"}}<div class="gap" style="color:var(--dim)">?</div>{{end}}
  </div>
- <div class="tip">{{if .Note}}{{.Note}}{{else if eq .Status "unknown"}}Equipped. Not scored for this spec: comparable scoring data is unavailable.{{else if not .BestName}}No recommendation for this slot.{{else if and .Equipped (eq .GapPct 0)}}✓ Good for your level.{{else}}Upgrade: <b>{{.BestName}}</b>{{if .BestWhere}}<br>{{.BestWhere}}{{end}}<br>{{short .BestHow}}{{end}}</div>
+ <div class="tip">{{if .Note}}{{.Note}}{{else if eq .Status "unknown"}}Equipped. Not scored for this spec: comparable scoring data is unavailable.{{else if not .BestName}}No recommendation for this slot.{{else if and .Equipped (eq .GapPct 0)}}✓ Good for your level.{{else}}Upgrade: <b>{{.BestName}}</b>{{if .BestNote}} <span class="gscore">({{.BestNote}})</span>{{end}}{{if .BestWhere}}<br>{{.BestWhere}}{{end}}<br>{{short .BestHow}}{{if .Better}}<br><span class="gscore">{{.Better}}</span>{{end}}{{end}}</div>
 </div>{{end}}
