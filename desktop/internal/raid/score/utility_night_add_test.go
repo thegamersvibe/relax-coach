@@ -2,6 +2,7 @@ package score_test
 
 import (
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -180,43 +181,50 @@ func TestUtilityNotCountedWithoutAScore(t *testing.T) {
 // applications into k cures, in a one-dispel-pull night and in a three-pull
 // night with a partial pull, keeps the whole R1 rule for both healers.
 func TestUtilityOnlyAddsProperty(t *testing.T) {
+	t.Parallel()
 	c := manaConfig(t)
 	off := utilityFullyOff(c)
 	_, a, b, d := manaFight()
-	cases, lifted := 0, 0
-	for n := 3; n <= 34; n++ {
-		for k := 0; k <= n; k++ {
-			// layout 1: the dispel pull is A's healing pull; a second pull has A dry
-			one := dispelPull("one", n, k, a)
-			one.Events = append(one.Events, mt.At(102000).Src(a).Dst(d).Heal(5000, 0).Build())
-			dry, _, _, _ := manaFight()
-			dry.ID = "dry"
-			dry.Events = append(dry.Events, mt.At(102000).Src(b).Dst(d).Heal(5000, 0).Build(), manaAt(120000, a, 1))
-			// layout 2: three dry dispel pulls and a partial pull
-			var three []model.Fight
-			for _, id := range []string{"h", "j", "k"} {
-				f := dispelPull(id, n, k, a)
-				f.Events = append(f.Events, mt.At(102000).Src(b).Dst(d).Heal(5000, 0).Build(), manaAt(120000, a, 1))
-				three = append(three, f)
-			}
-			good, _, _, _ := manaFight()
-			good.ID, good.Partial = "good", true
-			good.Events = append(good.Events, mt.At(102000).Src(a).Dst(d).Heal(5000, 0).Build())
-			three = append(three, good)
-			for li, fs := range [][]model.Fight{{one, dry}, three} {
-				on, offN := score.Score(fs, nil, nil, c), score.Score(fs, nil, nil, off)
-				cases++
-				if bad := utilityOnlyAdds(on, offN, a, b); len(bad) > 0 {
-					t.Fatalf("layout %d n=%d k=%d: %v", li+1, n, k, bad)
+	var cases, lifted atomic.Int64
+	// The group returns when every fight size is done.
+	t.Run("sizes", func(t *testing.T) {
+		for n := 3; n <= 34; n++ {
+			t.Run(fmt.Sprint(n), func(t *testing.T) {
+				t.Parallel()
+				for k := 0; k <= n; k++ {
+					// layout 1: the dispel pull is A's healing pull; a second pull has A dry
+					one := dispelPull("one", n, k, a)
+					one.Events = append(one.Events, mt.At(102000).Src(a).Dst(d).Heal(5000, 0).Build())
+					dry, _, _, _ := manaFight()
+					dry.ID = "dry"
+					dry.Events = append(dry.Events, mt.At(102000).Src(b).Dst(d).Heal(5000, 0).Build(), manaAt(120000, a, 1))
+					// layout 2: three dry dispel pulls and a partial pull
+					var three []model.Fight
+					for _, id := range []string{"h", "j", "k"} {
+						f := dispelPull(id, n, k, a)
+						f.Events = append(f.Events, mt.At(102000).Src(b).Dst(d).Heal(5000, 0).Build(), manaAt(120000, a, 1))
+						three = append(three, f)
+					}
+					good, _, _, _ := manaFight()
+					good.ID, good.Partial = "good", true
+					good.Events = append(good.Events, mt.At(102000).Src(a).Dst(d).Heal(5000, 0).Build())
+					three = append(three, good)
+					for li, fs := range [][]model.Fight{{one, dry}, three} {
+						on, offN := score.Score(fs, nil, nil, c), score.Score(fs, nil, nil, off)
+						cases.Add(1)
+						if bad := utilityOnlyAdds(on, offN, a, b); len(bad) > 0 {
+							t.Fatalf("layout %d n=%d k=%d: %v", li+1, n, k, bad)
+						}
+						if playerScore(t, on, a).Fights[0].Tenths.V > playerScore(t, offN, a).Fights[0].Tenths.V {
+							lifted.Add(1)
+						}
+					}
 				}
-				if playerScore(t, on, a).Fights[0].Tenths.V > playerScore(t, offN, a).Fights[0].Tenths.V {
-					lifted++
-				}
-			}
+			})
 		}
+	})
+	if lifted.Load() == 0 {
+		t.Fatalf("no case lets Utility lift a fight (%d cases): the property is vacuous", cases.Load())
 	}
-	if lifted == 0 {
-		t.Fatalf("no case lets Utility lift a fight (%d cases): the property is vacuous", cases)
-	}
-	t.Logf("%d cases, Utility lifted the first fight in %d", cases, lifted)
+	t.Logf("%d cases, Utility lifted the first fight in %d", cases.Load(), lifted.Load())
 }

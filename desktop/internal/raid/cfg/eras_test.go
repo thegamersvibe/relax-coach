@@ -45,11 +45,15 @@ func eraSnapshot(t *testing.T, version string, median float64) []byte {
 	return b
 }
 
-// eraFiles is the shipped rules with a three-row table over two made-up
+// eraFiles is the class sample with a three-row table over two made-up
 // snapshots: the first file is used again after the second one's window.
 func eraFiles(t *testing.T) (fstest.MapFS, []eraRow) {
 	t.Helper()
-	files := mapConfig(t)
+	return withEras(t, sampleConfig(t))
+}
+
+func withEras(t *testing.T, files fstest.MapFS) (fstest.MapFS, []eraRow) {
+	t.Helper()
 	a, b := eraSnapshot(t, "2026-02-01.1", 210), eraSnapshot(t, "2026-02-09.2", 320)
 	files["eras/a.json"], files["eras/b.json"] = &fstest.MapFile{Data: a}, &fstest.MapFile{Data: b}
 	rows := []eraRow{
@@ -160,7 +164,7 @@ func (f erasDenied) Open(name string) (fs.File, error) {
 // has today.
 func TestErasAbsentIsToday(t *testing.T) {
 	t.Parallel()
-	files, _ := eraFiles(t)
+	files, _ := withEras(t, mapConfig(t))
 	for _, name := range []string{"index.json", "a.json", "b.json"} {
 		delete(files, "eras/"+name)
 	}

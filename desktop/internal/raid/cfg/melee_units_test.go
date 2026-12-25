@@ -10,6 +10,7 @@ import (
 // targets (no boss_units: the max-health rule picks the caster 259902) and
 // lists 271308 only here.
 func TestMeleeUnits3489(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	e, ok := c.Encounter(3489)
 	if !ok || len(e.BossUnits) != 0 || len(e.MeleeUnits) != 1 || e.MeleeUnits[0].ID != 271308 || e.MeleeUnits[0].Source == "" {
@@ -25,6 +26,7 @@ func TestMeleeUnits3489(t *testing.T) {
 // Two bosses (scoring 1.12.0): Foglurker on 3338 is a melee unit only, so the
 // damage target stays the max-health boss; on 3485 both are boss units.
 func TestSecondBossUnits(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	e, ok := c.Encounter(3338)
 	if !ok || len(e.BossUnits) != 0 || len(e.MeleeUnits) != 1 || e.MeleeUnits[0].ID != 265113 {

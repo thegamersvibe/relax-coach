@@ -28,8 +28,8 @@ survival, exact death-line/life cutoffs, environmental provenance, confidence
 counting and unowned guardians. Round 2 adds raw clock-order, nonpositive-run-end
 and survivor regressions. Round 3 adds prerequisite-history guards, future-wipe
 line exclusion, seeded timestamp perturbation and both reviewer survivors.
-`mutants.json` now has 124 behavioral mutants;
-all must be killed by their named test, not by compiler errors.
+Every behavioral mutant in `mutants.json` must be killed by its named test,
+not by compiler errors.
 The initial race-enabled module run was 2.6 seconds. Round 3 passed in 25.8
 seconds against the unchanged 30-second death-module deadline, with the full
 40000-fight perturbation test. Current all-Go and Lua/Python totals are 9/9

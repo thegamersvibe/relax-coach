@@ -13,11 +13,11 @@ import (
 // 30, boss swings avoided 10, crits and crushing blows 10) and the shrink
 // bar X (B+7: k = (1 - p) / X^2, X = 0.20). A bad value fails closed.
 
-// w3Rules is the shipped rule set with the ruled W3 block added (the shipped
+// w3Rules is the class sample of the shipped rules with the ruled W3 block added (the shipped
 // scoring.json gets it with the scoring bump, once the cell decisions are in).
 func w3Rules(t *testing.T) map[string]map[string]any {
 	t.Helper()
-	rules := druidRules(t)
+	rules := sampleRules(t)
 	rules["scoring.json"]["tank_survival"] = map[string]any{
 		"mechanics_weights": map[string]any{"deaths": 50.0, "avoidable": 30.0, "boss_avoided": 10.0, "boss_crit_crush": 10.0},
 		"shrink_x":          0.2,

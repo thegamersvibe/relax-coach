@@ -49,6 +49,7 @@ func officerKeys(counts map[string]int64) []string {
 // too, under every officer policy: no officer line from admission the
 // scorer refuses to read.
 func TestOfficerAvoidableBackwardClockWritesNoOfficerCount(t *testing.T) {
+	t.Parallel()
 	fights := func(c cfg.Config) (ordered, step model.Fight) {
 		ordered = officerCarrierFight(t, c)
 		ordered.Events = append([]model.Event(nil), ordered.Events...)

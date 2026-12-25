@@ -173,6 +173,8 @@ jobs:
         run: |
           go -C desktop test -count=1 -timeout 3m -run '^TestRestore' .
           python3 -I -B tools/restore_mutants.py
+      - name: Relax Raid death mutants
+        run: python3 -I -B tools/raidtest.py --mutants death
 
   raid-cfg-mutants:
     name: Relax Raid configuration mutants
