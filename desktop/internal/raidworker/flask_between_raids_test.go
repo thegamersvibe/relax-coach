@@ -58,7 +58,7 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		{"another buff in a dungeon without fights", "A 0 f D u 0 B", []string{a0, b0}},
 		{"combatant line in a dungeon without fights", "A 0 f D c 0 B", []string{a0, b0}},
 		// No zone line between two pulls on two maps: two runs, but no exit, so
-		// every buff seen stays open (#162).
+		// every buff a player put on himself stays open (#162).
 		{"dungeon pull, flask, raid pull", "0 S f P2", []string{a1}},
 		{"header, dungeon pull, flask, raid pull", "S f P2", []string{a1}},
 		{"raid pull, flask, other raid's pull", "0 P1 f PB", []string{a0, b1}},
@@ -66,6 +66,9 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		{"flask before both pulls", "0 f P1 PB", []string{a1, b1}},
 		{"flask between pulls runs out", "0 P1 f r PB", []string{a0, b0}},
 		{"flask between pulls, then an exit", "0 P1 f PB 0 A2", []string{a0, b1, a0}},
+		{"stranger's buff between pulls", "P1 g PB", []string{a0, b0}},
+		{"stranger's buff between pulls, then the own flask", "P1 g f PB", []string{a0, b1}},
+		{"logger's buff on a raider between pulls, then a pull without the logger", "P1 u o i PB", []string{a0, b0}},
 		// Refused before this rule: the source counted the flask, the copy
 		// lost it (AST-N).
 		{"map-noexit", "m h 0- f B", []string{b1}},
