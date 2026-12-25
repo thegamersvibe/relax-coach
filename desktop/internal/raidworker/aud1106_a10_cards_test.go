@@ -12,6 +12,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // Synthetic result boundary: each role has the same single measured
@@ -41,7 +42,12 @@ func TestRaidCardGoldens(t *testing.T) {
 			in := result.Input{Kind: model.RunRaid, ConfigVersion: c.ConfigVersion(), Roster: f.Players, Fights: []model.Fight{f}, Scores: []model.NightScore{n}, IncludeBreakdown: true, IncludeMana: true}
 			run := fights.Run{Kind: in.Kind, Roster: in.Roster, Fights: in.Fights}
 			var err error
-			in.Explain, in.Breakdowns, err = pipeline.NightExplanations(run, in.Scores, nil, pipeline.AvoidTally{}, nil, c, true)
+			in.Explain, in.Breakdowns, err = pipeline.NightExplanations(run, in.Scores, nil, pipeline.AvoidTally{}, nil, c, true, func(_ string, m score.Mistake) model.Opt {
+				if m.Prep {
+					return model.Some(50) // stated: the rows are invented, there is no fight to score
+				}
+				return model.Some(0)
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

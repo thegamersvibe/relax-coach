@@ -50,24 +50,10 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "w, _ := new(big.Rat).SetString(strconv.FormatFloat(weight, 'f', -1, 64))",
-    "new": "w := new(big.Rat).SetFloat64(weight)",
-    "killed_by": "TestExplainAvoidableWeighsDecimalWeights",
-    "rule": "F2: explain weighs an officer weight by its decimal spelling, as the scorer"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
     "old": "\t\t\t\tif avoidableKey(k) && !avoidMeasured {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n",
     "new": "",
     "killed_by": "TestExplainAvoidableReadsOnlyMeasuredFights",
     "rule": "explain reads avoidable hits only from fights where avoidable damage was scored"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\t\t\tadd(k, v, w)\n",
-    "new": "\t\t\t\t\tadd(k, v, 1)\n\t\t\t\t\t_ = w\n",
-    "killed_by": "TestExplainAvoidableDriverWeighsOfficerWeight",
-    "rule": "the avoidable fix weighs each hit by its officer weight"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
@@ -78,52 +64,45 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\tdrv, _ = admittedAvoidable(in, e.driver)\n",
-    "new": "\t\t\tdrv, _ = admittedAvoidable(in, e.sum)\n",
-    "killed_by": "TestExplainAvoidableOfficerFixOnlyFromPullsThatLostPoints",
-    "rule": "r3 B1: under an officer policy the fix is chosen from the lost-points pulls' hits"
+    "old": "range e.driver {\n\t\trest, isSpell",
+    "new": "range e.sum {\n\t\trest, isSpell",
+    "killed_by": "TestAdviceTieIgnoresHitsOnLosslessPulls",
+    "rule": "r3 B1: hits on a pull that lost nothing do not choose the fix"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "drv, dsplash := mine, carrierHits(e.driver)",
-    "new": "drv, dsplash := mine, carrierHits(e.sum)",
+    "old": "n := carrierHits(e.driver); n > 0",
+    "new": "n := carrierHits(e.sum); n > 0",
     "killed_by": "TestExplainAvoidableLosslessSplashNeverDrives",
     "rule": "r3 B1: a pull that lost nothing never drives the carrier splash fix"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\t\tc := d.Cmp(topD)\n",
-    "new": "\t\t\t\tc := w.Cmp(topW) + 0*d.Cmp(topD)\n",
+    "old": "cmp.Compare(b.damage, a.damage), ",
+    "new": "",
     "killed_by": "TestExplainAvoidableDamageFirstWithinALosingPull",
-    "rule": "r4 B1: within the losing pulls the fix ranks the abilities by damage first, as the release base"
+    "rule": "r4 B1: at an equal cost the fix is the ability with more damage"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\tif drv[n].Damage <= 0 {\n\t\t\t\tcontinue\n\t\t\t}\n",
-    "new": "",
-    "killed_by": "TestExplainAvoidableZeroDamageNeverDrives",
+    "old": "if a.damage > 0 {",
+    "new": "if a.damage >= 0 {",
+    "killed_by": "TestAdvicePicksByCostThenDamageHitsAndSpellID",
     "rule": "r4 B1: an ability that did no damage never drives the fix"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\t\td = weightedAvoidable(in, e, n, \"_damage\")\n",
+    "old": "cmp.Compare(b.hit, a.hit), ",
     "new": "",
-    "killed_by": "TestExplainAvoidableFixRanksByDamage",
-    "rule": "r4 B1: an officer weight scales the ability's damage"
+    "killed_by": "TestAdvicePicksByCostThenDamageHitsAndSpellID",
+    "rule": "r5 B1: at an equal cost and damage the fix is the ability with more hits"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\t\tif c == 0 {\n\t\t\t\t\tc = w.Cmp(topW)\n\t\t\t\t}\n",
-    "new": "",
-    "killed_by": "TestExplainAvoidableWeightedDamageTieHitsBeforeName",
-    "rule": "r5 B1: a tie in weighted damage goes to more weighted hits"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n",
-    "new": "\t\t\t\tbetter = c > 0\n",
-    "killed_by": "TestExplainAvoidableWeightedFullTieRanksByName",
-    "rule": "r5 B1: a full weighted tie goes to the name"
+    "old": "cmp.Compare(b.hit, a.hit), cmp.Compare(a.id, b.id))",
+    "new": "cmp.Compare(b.hit, a.hit), cmp.Compare(b.id, a.id))",
+    "killed_by": "TestAdvicePicksByCostThenDamageHitsAndSpellID",
+    "rule": "r5 B1: a full tie goes to the lowest spell id"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
@@ -166,13 +145,6 @@
     "new": "\tif s.OutputFormUnclearOnEveryPull() {",
     "killed_by": "TestRankStatusFormUnclear",
     "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "return ts.MechanicsWeights",
-    "new": "return in.Config.Scoring.MeasureWeights[part]",
-    "killed_by": "TestExplainW3RowAttributesBySurvivalSplit",
-    "rule": "Next attributes a W3 row by the tank_survival split"
   },
   {
     "file": "desktop/internal/raid/pipeline/pipeline.go",
@@ -392,8 +364,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
-    "new": "MeleeCells: meleeCellsReady, dropped: dropped})",
+    "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped, Cost: func(m score.Mistake)",
+    "new": "MeleeCells: meleeCellsReady, dropped: dropped, Cost: func(m score.Mistake)",
     "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
     "rule": "FU-W3 (a): the page hands the stored per-pull swing facts to the Why",
     "reanchored": "COMPILED D32: page.go also hands the dropped pulls; same mutation"
@@ -427,20 +399,6 @@
     "rule": "FU-W3b N1: the Why reads the shared stored facts without changing them; a second Why gives the same lines"
   },
   {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "l.Quo(l, total).Mul(l, share)",
-    "new": "l.Quo(l, total)",
-    "killed_by": "TestAdviceOrderFollowsFightWeights",
-    "rule": "issue 191: a cause weighs what its pulls weigh in the score"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "bossShare, trashShare := groupShares(",
-    "new": "trashShare, bossShare := groupShares(",
-    "killed_by": "TestCauseShareRespectsTheTrashShare",
-    "rule": "issue 191: trash pulls carry the trash share, however many"
-  },
-  {
     "file": "desktop/internal/raid/pipeline/pipeline.go",
     "old": "for _, u := range rule.BossUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, ",
     "new": "for _, u := range rule.BossUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, ",
@@ -453,20 +411,6 @@
     "new": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, ",
     "killed_by": "TestNamedRuleUnitsMatchByIDOnly",
     "rule": "issue 165: a melee unit is matched by id only"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "e.weighted[k].Add(e.weighted[k], w.Mul(w, share))",
-    "new": "e.weighted[k].Add(e.weighted[k], w)",
-    "killed_by": "TestFarmWipeSplashDoesNotReplaceTheAbility",
-    "rule": "issue 191: an ability and the carrier splash weigh what their pulls weigh in the score"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "w.Mul(w, share).Quo(w, group)",
-    "new": "_ = share\n\t\t\tw.Quo(w, group)",
-    "killed_by": "TestTrashDamageDoesNotReplaceTheBossAbility",
-    "rule": "issue 191: damage on trash counts at the trash share"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
@@ -512,8 +456,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": " < fullTenths && counted[fs.FightID].Sign() > 0\n",
-    "new": " < fullTenths && counted[fs.FightID].Sign() >= 0\n",
+    "old": " < fullTenths && moves[fs.FightID]\n",
+    "new": " < fullTenths\n",
     "killed_by": "TestZeroWeightPullGivesNoAdvice",
     "rule": "issue 191: a pull of weight 0 does not pick the advice"
   },
@@ -530,5 +474,75 @@
     "new": "range c.OutputTargets(id).Units[:0] {",
     "killed_by": "TestUntouchedBossAddsStayAdds",
     "rule": "1.14.0: the add lists reach the boss unit choice"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if causes[0].cost >= minAdviceTenths {",
+    "new": "if causes[0].cost > 0 || len(causes) < 2 {",
+    "killed_by": "TestAdvicePicksByCostThenDamageHitsAndSpellID",
+    "rule": "advice cost: the group is tried when no cause alone is worth a point"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "for n := 2; n <= len(causes); n++ {",
+    "new": "for n := 2; n < 2; n++ {",
+    "killed_by": "TestAdviceNamesTheCostliestMistake",
+    "rule": "advice cost: causes that hide each other are named together"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if causes[0].cost >= minAdviceTenths {",
+    "new": "if causes[0].cost >= minAdviceTenths && len(causes) < 2 {",
+    "killed_by": "TestAdviceNamesTheCostliestMistake",
+    "rule": "advice cost: one cause that is enough is named alone"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "enough(fewer) {",
+    "new": "enough(fewer) && false {",
+    "killed_by": "TestAdviceGroupIsTheSmallestInOrder",
+    "rule": "advice cost: the group leaves out who is not needed"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "big.NewRat(cost, tenthsPerPoint)",
+    "new": "big.NewRat(cost*0+100, tenthsPerPoint)",
+    "killed_by": "TestAdviceNamesTheCostliestMistake",
+    "rule": "advice cost: the bracket is the cost of the mistake"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "cmp.Or(cmp.Compare(b.cost, a.cost), ",
+    "new": "cmp.Or(",
+    "killed_by": "TestAdviceNamesTheCostliestMistake",
+    "rule": "advice cost: the costlier mistake ranks first, not the one with more damage"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "f.charged && cost > 0",
+    "new": "cost > 0",
+    "killed_by": "TestAdviceLeavesOutFixesUnderAPoint",
+    "rule": "advice cost: under a point only a charged splash is advised"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "[]map[string]model.Fight{in.naming, in.Fights}",
+    "new": "[]map[string]model.Fight{in.Fights}",
+    "killed_by": "TestWeightlessPullDoesNotRenameTheAdvice",
+    "rule": "advice cost: a pull of weight 0 does not rename an ability"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if name == \"preparation\" && !moves[fs.FightID] {",
+    "new": "if name == \"preparation\" && false {",
+    "killed_by": "TestWeightlessPullGivesNoPrepareLine",
+    "rule": "advice cost: an item missing on a pull of weight 0 is no advice"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if boss && in.Config.Scoring.Night.TrashShare == 0 {",
+    "new": "if false && boss {",
+    "killed_by": "TestWeightlessPullDoesNotRenameTheAdvice",
+    "rule": "advice cost: trash without a share does not weigh"
   }
 ]

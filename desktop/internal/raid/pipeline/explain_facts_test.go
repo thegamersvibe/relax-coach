@@ -24,7 +24,7 @@ var filler = regexp.MustCompile(`not built|not measured|not tracked|No concrete 
 var (
 	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d`)
 	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9./]+ of a kill.*; before the coverage factor\)$`)
-	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d (of the −\d+\.\d )?points on (Output|Activity|Mechanics|Preparation)\)$`)
+	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d points\)$`)
 )
 
 func explainVariants(t *testing.T) map[string]ExplainInput {
@@ -49,7 +49,6 @@ func explainVariants(t *testing.T) map[string]ExplainInput {
 	in.Summary.Parts["mechanics"] = rat(300)
 	in.Deaths = nil
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}}
-	in.DamageTaken = 50000
 	v["avoidable"] = in
 	v["lone tank (1.9.11 C2)"] = noPeerInput(t, "tank", "output", "activity")
 	return v

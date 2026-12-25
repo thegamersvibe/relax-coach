@@ -32,7 +32,7 @@ func TestD31RecoveryEqualDryFirstPullWins(t *testing.T) {
 
 // Equal gaps: the existing action keeps its place (insertByGap's `<`).
 func TestD31InsertByGapEqualKeepsOrder(t *testing.T) {
-	prep := "Before the first pull, enchant back (−7.0 points on Preparation)"
+	prep := "Before the first pull, enchant back (−7.0 points)"
 	if got := insertByGap([]string{prep}, "R", big.NewRat(7, 1)); !slices.Equal(got, []string{prep, "R"}) {
 		t.Errorf("equal gap: %q", got)
 	}

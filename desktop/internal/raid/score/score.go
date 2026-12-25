@@ -76,6 +76,10 @@ type Night struct {
 	survival  []survivalPool
 	w3        []w3Pull
 	finalized bool
+	// costRows is each player's pulls as scored, in the order of his Fights,
+	// and published what Result gave him; Cost reads both.
+	costRows  [][]costRow
+	published []publishedNight
 }
 
 // IncludeAbsorbEvidence turns on the external-HPS evidence count
@@ -121,7 +125,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), bossHealer: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), tankCell: make([]bool, len(ids)), survival: make([]survivalPool, len(ids)), farm: FarmWipes(runKind, fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), bossHealer: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), tankCell: make([]bool, len(ids)), survival: make([]survivalPool, len(ids)), costRows: make([][]costRow, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -156,6 +160,8 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		}
 	}
 	dispelEvents := roleDispelEvents(f, c)
+	kept := f
+	kept.Events = nil
 	for _, id := range n.ids {
 		v := all[id]
 		if v == nil || (v.role != "tank" && v.role != "healer" && v.role != "dps") {
@@ -178,6 +184,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		}
 		specBaselineApplied := false
 		var held *w3Pull
+		row := costRow{f: &kept}
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
 			mech := mechanicsInputs(f, v, deaths, c, n.runKind == model.RunRaid)
 			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(f, v, all, c, n.warcraftLogs, n.runKind == model.RunRaid), mech.part(c), roleUtility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
@@ -206,6 +213,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 				fs.Parts = append(fs.Parts, p.Part)
 			}
 			held = n.holdSurvival(f, id, v.role, parts, mech)
+			row.parts, row.mech = parts, mech
 		} else {
 			for _, name := range []string{"output", "activity", "mechanics", "utility", "preparation"} {
 				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output") ||
@@ -236,6 +244,8 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 		}
 		out[i].Fights = append(out[i].Fights, fs)
+		row.fs, row.coverage = fs, coverage
+		n.costRows[i] = append(n.costRows[i], row)
 		if held != nil {
 			// W3: the row's totals wait for the night's survival value.
 			held.i, held.row, held.f = i, len(out[i].Fights)-1, f
@@ -416,6 +426,10 @@ func (n *Night) Result() []model.NightScore {
 	// Invalid generated metadata is a programming error, never publishable output.
 	if err := Validate(out); err != nil {
 		panic(err)
+	}
+	n.published = make([]publishedNight, len(out))
+	for i := range out {
+		n.published[i] = publishedNight{roles[i], out[i].Tenths}
 	}
 	return out
 }
