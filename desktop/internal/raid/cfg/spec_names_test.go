@@ -136,11 +136,13 @@ func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
 
 			doc := syntheticPrep()
 			doc["specs"].(map[string]any)[id] = doc["specs"].(map[string]any)["WARRIOR.fury"]
-			refusedField(t, writePrep(t, doc), "prep-rules.json", "unknown spec")
+			// The full profile list: the sample has no Shaman, Paladin or Mage,
+			// so it would refuse these ids whatever the comparison does.
+			refusedField(t, writePrepIn(t, copyData(t), doc), "prep-rules.json", "unknown spec")
 
 			doc = syntheticPrep()
 			doc["dpsCards"].(map[string]any)[id] = "melee"
-			if _, ok := load(t, writePrep(t, doc)).Profile(id); ok {
+			if _, ok := load(t, writePrepIn(t, copyData(t), doc)).Profile(id); ok {
 				t.Fatal("a dpsCards key made a profile")
 			}
 

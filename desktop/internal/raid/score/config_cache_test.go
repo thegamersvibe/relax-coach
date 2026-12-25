@@ -2,6 +2,7 @@ package score_test
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -96,6 +97,10 @@ func TestLoadRulesKeysOnContent(t *testing.T) {
 	files["scoring.json"] = &fstest.MapFile{Data: edited}
 	if c := get(nil); c.Scoring.Fights.TailMs != 2501 || first.Scoring.Fights.TailMs != 2500 {
 		t.Fatal("an edited file returned the unedited rules")
+	}
+	files["eras"] = &fstest.MapFile{Mode: fs.ModeDir | 0755}
+	if _, err := loadRules(t, files, nil); err == nil {
+		t.Fatal("an empty eras folder returned the rules loaded without it")
 	}
 }
 
