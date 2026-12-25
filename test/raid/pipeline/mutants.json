@@ -544,5 +544,26 @@
     "new": "if false && boss {",
     "killed_by": "TestWeightlessPullDoesNotRenameTheAdvice",
     "rule": "advice cost: trash without a share does not weigh"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "min(had, v) == 0 {",
+    "new": "had == 0 {",
+    "killed_by": "TestBagShortageOnOnePullStays",
+    "rule": "advice cost: a shortage counts whichever pull it was on"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "e.sum[k] = max(had, v) // the same",
+    "new": "e.sum[k] = v // the same",
+    "killed_by": "TestBagShortageOnOnePullStays",
+    "rule": "advice cost: bags without a shortage show the largest snapshot"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "seen && bagShort[k] && min(had, v) == 0",
+    "new": "seen && false",
+    "killed_by": "TestBagShortageOnOnePullStays",
+    "rule": "advice cost: bags filled later do not hide an early shortage"
   }
 ]

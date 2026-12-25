@@ -36,6 +36,11 @@ func TestCostOfNothingIsZero(t *testing.T) {
 	kills := config(t)
 	kills.Scoring.Night.KillsOnly = true
 	kills.Scoring.Night.TrashShare, kills.Scoring.Night.WipeWeight, kills.Scoring.Night.FarmWipeWeight = 0, 0, 0
+	// A boss pull with an unknown outcome weighs as much as a kill, and this
+	// one has no mistakes, so it would raise the score: only the rule itself
+	// keeps it out.
+	unknown := adviceFight("unknown", 1200000, 1)
+	unknown.Success = model.Opt{}
 	for _, x := range []struct {
 		name  string
 		fs    []model.Fight
@@ -46,7 +51,7 @@ func TestCostOfNothingIsZero(t *testing.T) {
 		{"off-tank", offTank, config(t), false},
 		{"tank who also healed", switched, config(t), false},
 		{"healer who dealt damage on one pull", healed, config(t), false},
-		{"kills only", raid, kills, false},
+		{"kills only", append(slices.Clone(raid), unknown), kills, false},
 		{"tank survival", []model.Fight{w3Pull("a", 12, 8, 2), w3Pull("b", 0, 0, 0), w3Pull("c", 3, 17, 6)}, w3Config(t), true},
 	} {
 		t.Run(x.name, func(t *testing.T) {

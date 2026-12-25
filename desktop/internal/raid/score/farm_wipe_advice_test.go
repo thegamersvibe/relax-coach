@@ -46,13 +46,13 @@ func adviceDeath(id string, off int64) model.Death {
 
 // adviceFor scores the night and returns the first player's night score, his
 // Mechanics points and his next-raid advice.
-func adviceFor(t *testing.T, c cfg.Config, fs []model.Fight, ds []model.Death) (night model.Opt, mechanics string, next []string) {
+func adviceFor(t *testing.T, c cfg.Config, fs []model.Fight, ds []model.Death, reports ...model.PrepReport) (night model.Opt, mechanics string, next []string) {
 	t.Helper()
 	byID := map[string]model.Fight{}
 	for _, f := range fs {
 		byID[f.ID] = f
 	}
-	n := score.NewNight(model.RunRaid, fs, nil, c)
+	n := score.NewNight(model.RunRaid, fs, reports, c)
 	for _, f := range fs {
 		n.Fight(f, ds)
 	}

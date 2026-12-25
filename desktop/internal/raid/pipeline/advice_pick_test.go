@@ -97,6 +97,19 @@ func TestAdviceLeavesOutFixesUnderAPoint(t *testing.T) {
 	}
 }
 
+// The bags are shown at their fullest, but potions or food missing on one
+// pull stay missing, whichever pull it was.
+func TestBagShortageOnOnePullStays(t *testing.T) {
+	for _, x := range []struct{ first, second, want int64 }{{3, 12, 12}, {12, 3, 12}, {0, 12, 0}, {12, 0, 0}} {
+		in := pullWeightInput(t, []model.Fight{pullAt("one", true, true, 0), pullAt("two", true, true, 300000)}, []model.Part{
+			part("preparation", 500, counts("potion_count", int(x.first), "food_count", int(x.first), "better_gear_slots", 0)),
+			part("preparation", 500, counts("potion_count", int(x.second), "food_count", int(x.second), "better_gear_slots", 2))})
+		if got := gather(in, "preparation").sum; got["potion_count"] != x.want || got["food_count"] != x.want || got["better_gear_slots"] != 2 {
+			t.Errorf("%d then %d: potions %d, food %d, better items %d, want %d, %d, 2", x.first, x.second, got["potion_count"], got["food_count"], got["better_gear_slots"], x.want, x.want)
+		}
+	}
+}
+
 // Without a scorer there is no fix line: nothing falls back to the parts.
 func TestAdviceWithoutAScorerNamesNothing(t *testing.T) {
 	in := dpsInput(t)

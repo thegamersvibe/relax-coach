@@ -360,6 +360,11 @@ func avoidableKey(k string) bool {
 // bags: the night value is the largest snapshot.
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
+// bagShort names the snapshots whose absence costs points. None on one pull
+// stays none for the night: that pull was charged, and bags filled later do
+// not take it back.
+var bagShort = map[string]bool{"potion_count": true, "food_count": true}
+
 func gather(in ExplainInput, name string) partEvidence {
 	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, medianMs: new(big.Rat), bossOwn: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
@@ -393,8 +398,10 @@ func gather(in ExplainInput, name string) partEvidence {
 				if avoidLost && avoidableKey(k) {
 					e.driver[k] += v
 				}
-				if bagSnapshot[k] {
-					e.sum[k] = max(e.sum[k], v) // the same bag each fight: never a sum
+				if had, seen := e.sum[k]; seen && bagShort[k] && min(had, v) == 0 {
+					e.sum[k] = 0
+				} else if bagSnapshot[k] {
+					e.sum[k] = max(had, v) // the same bag each fight: never a sum
 				} else {
 					e.sum[k] += v
 				}

@@ -4341,5 +4341,12 @@
     "new": "_ = kept",
     "killed_by": "TestCostOfNothingIsZero",
     "rule": "advice cost: a tank row that waited for the night value is kept as finished"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "!Counts(n.runKind, *r.f, c) || night.role",
+    "new": "night.role",
+    "killed_by": "TestCostOfNothingIsZero",
+    "rule": "advice cost: under kills only a boss pull with an unknown outcome is not scored again"
   }
 ]
