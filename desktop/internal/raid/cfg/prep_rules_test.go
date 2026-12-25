@@ -123,7 +123,11 @@ func syntheticPrep() map[string]any {
 
 func writePrep(t *testing.T, doc map[string]any) string {
 	t.Helper()
-	dir := copyValidationData(t)
+	return writePrepIn(t, copyValidationData(t), doc)
+}
+
+func writePrepIn(t *testing.T, dir string, doc map[string]any) string {
+	t.Helper()
 	b, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
