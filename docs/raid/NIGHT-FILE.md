@@ -95,7 +95,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   START's clock error and vouches for nothing, and a fight line on the chain but stamped more than
   `pull_gap_ms` before the START shows the START spiked, so nothing vouches. A fight line stamped
   more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
-  either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
+  either way (`TestBClockRetainsOrRefuses`). Lines that open a consumable buff the scoring counts do
+  not start the chain when they are the run's first lines: the first boss START after them does, as
+  if they were not there (`TestBuffLinesFirstStartNoClock`). When nothing vouches for an
   off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
   END, a quiet stretch before a real pull and a clock spike read the same: the run is not
   published (the pipeline refuses the night, the worker builds none), so a death is never dropped

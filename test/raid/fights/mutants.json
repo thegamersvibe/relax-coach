@@ -1945,6 +1945,27 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif start && buffsOnly {",
+    "new": "\t\tif false && start && buffsOnly {",
+    "killed_by": "TestBuffLinesFirstStartNoClock",
+    "rule": "a run's first lines that only open buffs do not start the clock chain"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)",
+    "new": "_ = opensBuff(e, p.PrepAuraCategories)",
+    "killed_by": "TestBuffLinesFirstStartNoClock",
+    "rule": "any other line before the pull starts the clock chain"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tbuffsOnly = buffsOnly && opensBuff(",
+    "new": "\t\tbuffsOnly = opensBuff(",
+    "killed_by": "TestBuffLinesFirstStartNoClock",
+    "rule": "another line first starts the clock chain, whatever follows it"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\tpetOwners = map[string]string{}\n",
     "new": "",
     "killed_by": "TestReloadOwnerEndsWithItsRun"

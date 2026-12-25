@@ -3,6 +3,8 @@ package raidworker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,7 +48,7 @@ func genLog(t *testing.T, opening string, pulls []genPull, keep func(int) bool, 
 			}
 		}
 		if keep(i) {
-			l.genPull(at, 700001+int64(i), p, players[:p.size])
+			l.genPull(at, 700001+int64(i), p, players[:p.size], 60001)
 			if trash {
 				l.actorsTrash(at+175000, players[:max(p.size, 1)])
 			}
@@ -58,8 +60,9 @@ func genLog(t *testing.T, opening string, pulls []genPull, keep func(int) bool, 
 }
 
 // genPull is actorsPull with an aura list and a class spell, so Preparation is
-// measured and a flask fault shows.
-func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor) {
+// measured and a flask fault shows. The END is stamped 60000 ms after the
+// START; durationMs is the fight length it carries.
+func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor, durationMs int64) {
 	name, d, n := fixture.Text("Practice Keeper"), fixture.Number(p.difficulty), fixture.Number(p.size)
 	l.line(start, "ENCOUNTER_START", fixture.Number(id), name, d, n, fixture.Number(p.instance))
 	for _, a := range players {
@@ -71,7 +74,23 @@ func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor) {
 		l.groupDamage(at, a, l.boss)
 		l.groupDamage(at+1, l.boss, a)
 	}
-	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", "60000")
+	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", fixture.Number(durationMs))
+}
+
+// onMapZero: the night file names map 0, which it writes as null.
+func onMapZero(t *testing.T, a Analysis) bool {
+	t.Helper()
+	var night struct {
+		Raid map[string]any `json:"raid"`
+	}
+	if err := json.Unmarshal(a.Night.Bytes, &night); err != nil {
+		t.Fatal(err)
+	}
+	id, ok := night.Raid["instanceId"]
+	if !ok {
+		t.Fatal("night file without raid.instanceId")
+	}
+	return id == nil
 }
 
 func genPages(t *testing.T, raw []byte, c cfg.Config) (out []string) {
@@ -161,8 +180,16 @@ func TestR162OneRuleGenerated(t *testing.T) {
 							}
 							copies++
 							// Known on main: header only, trash after a run on map 0
-							// (TestR162MapZeroRunEndingInTrashIsRefused).
-							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && trash && strings.Contains(fmt.Sprint(pulls), "{0 ") {
+							// (TestR162MapZeroRunEndingInTrashIsRefused). Only that
+							// night, and only its last pull read as cut.
+							// Without trash, a map 0 night of both pulls has no
+							// trusted clock in the copy
+							// (TestR162MapZeroTwoPullsClockIsRefused).
+							var diff *trimDifference
+							err = trimmedNightEquivalent(run, again)
+							cut := trash && errors.As(err, &diff) && strings.HasSuffix(diff.Field, "partial")
+							clock := !trash && errors.Is(err, ErrNightIdentity) && run.Bosses > 1
+							if opening == "header" && onMapZero(t, run) && (cut || clock) {
 								known++
 							} else if err != nil {
 								t.Errorf("%s run %d: the worker refuses it: %v", id, i, err)
