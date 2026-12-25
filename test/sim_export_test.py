@@ -1059,7 +1059,10 @@ class SimExportTests(unittest.TestCase):
         lua.execute('CLOCK = CLOCK + 60; ACCVIEW = false')
         g.OPENBANK()
         g.RUN()
-        self.assertEqual(g.RUN(), 0, 'nothing to wait for')
+        reads = g.SLOTREADS[6]
+        while g.RUN():  # the account bank may still show up
+            pass
+        self.assertEqual(g.SLOTREADS[6], reads, 'the character bank has nothing to wait for')
         g.CLOSEBANK()
         self.assertEqual(fields(build(ns))[1], '1766440060.12930;18397;14558;13001,0,5')
         self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440060> (account bank 22 Dec 21:46<1766440000>)')
@@ -1339,7 +1342,7 @@ class SimExportTests(unittest.TestCase):
         lua.execute('CONT[6][2][1] = { 12930 }')
         g.RUN()
         self.assertIn('14558', build(ns), 'the second look found more than the first')
-        for _ in range(2):
+        for _ in range(3):  # the wait started again when the second look found more
             g.RUN()
             self.assertEqual(build(ns), VECTOR, 'the reads agree but tab 7 is still blank')
         g.RUN()
@@ -1666,6 +1669,63 @@ class SimExportTests(unittest.TestCase):
                 g.WAIT(sec - 3.4)
                 g.CLOSEBANK()
                 self.assertEqual('14558' in build(ns), kept)
+
+    def test_a_tab_first_seen_by_any_retry_starts_the_wait_for_the_others_again(self):
+        # a later visit: tab 6 arrives without an event, a retry is the first to see it; tab 7 arrives at 4.55 s without one
+        # either and the bank closes before anyone looks again. 3.27 and 3.32 are the times from the review of 2.0.0.
+        for arrives in (1.27, 2.27, 3.27):
+            for event in (None, arrives + 0.02, arrives + 0.05, 4.25):
+                with self.subTest(arrives=arrives, event=event):
+                    lua, g, ns = open_bank()
+                    g.CLOSEBANK()
+                    lua.execute('CLOCK = CLOCK + 60; six, seven = CONT[6], CONT[7]; EMPTYTAB(6, 7)')
+                    g.OPENBANK()
+                    opened = g.NOW
+                    for at, what in sorted([(arrives, 'CONT[6] = six'), (4.55, 'CONT[7] = seven')]
+                                           + ([(event, "FIRE('BAG_UPDATE_DELAYED')")] if event else [])):
+                        g.WAIT(opened + at - g.NOW)
+                        lua.execute(what)
+                    g.WAIT(opened + 4.65 - g.NOW)
+                    g.CLOSEBANK()
+                    g.WAIT(10)
+                    self.assertIn('14558', build(ns))
+
+    def test_an_account_bank_that_shows_up_late_is_read(self):
+        # without a bank event, on a first visit and on one whose character bank is trusted at the first look
+        for known in (False, True):
+            for shows in (0.5, 2, 4.2):
+                with self.subTest(known=known, shows=shows):
+                    lua, g, ns = client(TIMED + 'ACCVIEW = false')
+                    if known:
+                        g.OPENBANK()
+                        g.WAIT(6)
+                        g.CLOSEBANK()
+                        self.assertIsNone(ns.Char(ns).bank.account)
+                    g.OPENBANK()
+                    g.WAIT(shows)
+                    g.ACCVIEW = True
+                    g.WAIT(2.2)
+                    g.CLOSEBANK()
+                    self.assertEqual(build(ns), VECTOR)
+                    self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>')
+
+    def test_an_account_bank_that_shows_up_late_and_stays_unread_is_named(self):
+        _, g, ns = client(TIMED + 'ACCVIEW = false; LATE[13001] = true')
+        g.OPENBANK()
+        g.WAIT(2)
+        g.ACCVIEW = True
+        g.WAIT(1)
+        g.CLOSEBANK()
+        self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000> (account bank not read)')
+
+    def test_an_account_bank_that_never_shows_up_is_not_asked_for_forever(self):
+        lua, g, ns = client(TIMED + '''ACCVIEW = false; ASKED = 0
+            local view = C_Bank.CanViewBank
+            C_Bank.CanViewBank = function(kind) if kind == 2 then ASKED = ASKED + 1 end return view(kind) end''')
+        g.OPENBANK()
+        g.WAIT(30)
+        self.assertEqual(g.ASKED, 5)
+        self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>')
 
     def test_a_tab_that_joins_the_list_starts_the_wait_again(self):
         # a first visit: tab 6 is blank, tab 7 is only listed after 3 s and holds cloth
