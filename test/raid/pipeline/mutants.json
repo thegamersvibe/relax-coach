@@ -523,5 +523,12 @@
     "new": "if name != \"\" && f.EncounterID != from {",
     "killed_by": "TestOneSpellIDHasOneName",
     "rule": "one spell id has one name, however the encounters spell it"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
+    "old": "range c.OutputTargets(id).Units {",
+    "new": "range c.OutputTargets(id).Units[:0] {",
+    "killed_by": "TestUntouchedBossAddsStayAdds",
+    "rule": "1.14.0: the add lists reach the boss unit choice"
   }
 ]

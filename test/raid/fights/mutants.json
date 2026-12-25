@@ -2162,5 +2162,26 @@
     "new": "if false && d.addSwingTotal > 0 &&",
     "killed_by": "TestSetUpTankAddShareBySwings",
     "rule": "1.14.0: the add share is counted in swings too"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if eligible && f.Boss && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] {",
+    "new": "if eligible && f.Boss && !boss[e.Src.ID] {",
+    "killed_by": "TestMeleeUnitIsNoAdd",
+    "rule": "1.14.0: a melee unit is no add, by health lost"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && swing && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] && mobOnFriend(e, dst) {",
+    "new": "if f.Boss && swing && !boss[e.Src.ID] && mobOnFriend(e, dst) {",
+    "killed_by": "TestMeleeUnitIsNoAdd",
+    "rule": "1.14.0: a melee unit is no add, by swings"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "slices.Contains(adds, id) || ",
+    "new": "",
+    "killed_by": "TestListedAddIsNeverTheBoss",
+    "rule": "1.14.0: a listed add is never the boss unit"
   }
 ]

@@ -112,7 +112,8 @@ Who is a tank on a raid boss pull:
 - A player whose talents are not in the log stays on the older rules. Healers
   never change, and whoever was a tank by the older rules stays one.
 - A set-up player is also an add tank when he takes the minimum tank share of
-  the add swings, landed or avoided, not only of the health lost. An add tank
+  the add swings, landed or avoided, not only of the health lost. An
+  encounter's `melee_units` are no adds here. An add tank
   has no Output or Activity on that pull, whether his role there is tank or
   dps, and the pull counts once in his night.
 - A tank is compared with tanks only. Without tank talents he has no public
@@ -133,6 +134,8 @@ Adds that have to die:
 - It changes only Output against our own raid, for the player and for the group's
   middle. Output against a public number stays as it is. Roles, boss swings,
   aggro and deaths never read the list.
+- A listed add is never picked as the boss unit. If the raid hit nothing but
+  listed adds, the pull has no boss unit and the adds still count at their weight.
 - Some listed units hold a player (a bubble, a tomb, a bramble), and the log names
   that player as the owner. They count all the same: the NPC id decides.
 - Council of Thorns (3347) is entered with its four bosses and their Treants, so

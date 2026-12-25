@@ -121,9 +121,10 @@ func makeDetail(f model.Fight, p Params) Detail {
 				melee[e.Dst.ID] += amount
 			}
 			// Add melee (1.9.11 R2): the same eligible hostile melee from a
-			// non-boss unit on a boss pull. Only hits taken under a tank
-			// marker are tank work; the denominator is all of it.
-			if eligible && f.Boss && !boss[e.Src.ID] {
+			// unit that is no boss or melee unit on a boss pull. Only hits
+			// taken under a tank marker are tank work; the denominator is
+			// all of it.
+			if eligible && f.Boss && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] {
 				d.addTotal += amount
 				if primary[e.Dst.ID] || marked.at(e.Dst.ID, e.TimeMs) {
 					d.addMelee[e.Dst.ID] += amount
@@ -152,7 +153,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 		// Add swings (scoring 1.14.0): a tank who blocks or dodges loses little
 		// health, so his share of the adds is counted in swings too.
 		swing := e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.Sub == model.SubSwingMissed
-		if f.Boss && swing && !boss[e.Src.ID] && mobOnFriend(e, dst) {
+		if f.Boss && swing && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] && mobOnFriend(e, dst) {
 			d.addSwingTotal++
 			if _, ok := d.setUp[e.Dst.ID]; ok {
 				d.addSwings[e.Dst.ID]++

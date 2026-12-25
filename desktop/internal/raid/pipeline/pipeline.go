@@ -163,6 +163,13 @@ func FightParams(c cfg.Config) fights.Params {
 		}
 		return out
 	}
+	params.ListedAdds = func(id int64) []fights.CreatureSelector {
+		out := []fights.CreatureSelector{}
+		for _, u := range c.OutputTargets(id).Units {
+			out = append(out, fights.CreatureSelector{ID: u.ID, Source: u.Source})
+		}
+		return out
+	}
 	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
 	params.PrepAuraCategories = c.PrepAuraCategories()
 	params.SpecFor = fights.TalentSpecFor(params)
