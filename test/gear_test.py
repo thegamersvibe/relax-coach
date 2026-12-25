@@ -687,6 +687,40 @@ for title, extra, kw, top, want in (
     c = client(51, equipped_rows(51) + extra, better_facts, **kw)[3]
     got = {inv: e.better.text for inv, e in c.gear.slots.items() if e.better}
     check(c.lastError is None and got == want and ranged(c).best.id == top, f'{title}: {want or "no line"} (got {got}, {ranged(c).best.name})')
+# Two rewards and one known ring or trinket: the second slot picks the better reward, the first slot names the other one.
+NEXT, THIRD = 900718, 900719
+next_facts = dict(better_facts)
+next_facts[NEXT] = dict(rep_facts[REP_GUN], name='Next Band')
+next_facts[THIRD] = dict(rep_facts[REP_GUN], name='Third Band')
+
+
+def named_next(slot, extra=(), bags=()):
+    rows = [item(RING, 150.0, slot), item(NEXT, 170.0, slot), item(REP_RING, 190.0, slot)] + [item(i, s, slot) for i, s in extra]
+    L, G, FC, c = client(51, equipped_rows(51) + rows, next_facts, **SHUT)
+    if bags:
+        for iid in bags: G.LOCS[iid] = 'INVTYPE_FINGER' if slot == 'Finger' else 'INVTYPE_TRINKET'
+        G.STATE.bags = L.table_from(list(bags))
+        FC.Refresh(FC, 'test')
+    first = 11 if slot == 'Finger' else 13
+    return c.lastError, [(e.best.id, e.better and e.better.text) for e in (c.gear.slots[first], c.gear.slots[first + 1])] if c.gear.slots else None
+
+
+for slot in ('Finger', 'Trinket'):
+    for title, args, want in (
+            ('the first slot names the next reward', {}, [(RING, LINE % 'Next Band'), (REP_RING, None)]),
+            ('of three rewards the second one', dict(extra=[(THIRD, 160.0)]), [(RING, LINE % 'Next Band'), (REP_RING, None)]),
+            ('a next reward that scores lower than the pick', dict(extra=[(BAND2, 180.0)]), [(BAND2, LINE % 'Honored Band'), (RING, LINE % 'Next Band')]),
+            ('the next one is in the bags: no line for the third', dict(extra=[(THIRD, 160.0)], bags=[NEXT]), [(RING, None), (REP_RING, None)])):
+        got = named_next(slot, **args)
+        check(got == (None, want), f'{slot}, {title} (got {got})')
+# A name that isn't text counts as none: the item number is shown, and the gear section goes on.
+for bad in (Lua('{}'), Lua('true'), 7):
+    broken = dict(better_facts)
+    broken[REP_GUN] = dict(rep_facts[REP_GUN], name=bad)
+    c = client(51, equipped_rows(51) + BOTH, broken, **SHUT)[3]
+    e = c.gear and c.gear.slots and c.gear.slots[18]
+    got = e and e.better and e.better.text
+    check(c.lastError is None and got == LINE % f'item {REP_GUN}', f'a reward whose name is {bad}: its item number (got {c.lastError}, {got})')
 # A worn ring without a score gives no tip and the app shows "Not scored" there: the line goes to the ring that has a tip.
 RINGS = [item(RING, 150.0, 'Finger'), item(BAND2, 140.0, 'Finger'), item(REP_RING, 160.0, 'Finger')]
 for unscored, inv, top in ((11, 12, 'Second Band'), (12, 11, 'Plain Band')):
