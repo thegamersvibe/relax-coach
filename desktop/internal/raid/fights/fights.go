@@ -178,11 +178,6 @@ type prepLine struct {
 	handed             bool
 }
 
-// opensBuff reports whether e opens a catalogue buff on a player.
-func opensBuff(e model.Event, categories map[int64]string) bool {
-	return (e.Kind == model.AuraApplied || e.Kind == model.AuraRefresh) && e.AuraType == "BUFF" && categories[e.SpellID] != "" && player(e.Dst.ID)
-}
-
 func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 	if open == nil || e.AuraType != "BUFF" || categories[e.SpellID] == "" || !player(e.Dst.ID) {
 		return
@@ -357,8 +352,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// (startSpiked: the clock came
 	// back past the START, so the START was spiked). An off-chain START
 	// nothing vouches for, not shown spiked, whose END agrees with it, is
-	// unvouchedMs: a run ending before it is AmbiguousClock (a quiet
-	// stretch and a clock spike read the same there). See
+	// unvouchedMs (its latest line, at most START plus the fight length): a
+	// run ending before it is AmbiguousClock (a quiet stretch and a clock
+	// spike read the same there). See
 	// TestQuietStretchBossClockIsAmbiguous, TestOffChainStartBoundaries and
 	// TestSpikedStartEndPairCorroboratesNothing.
 	startChained, startSeen, startSpiked := false, false, false
@@ -368,13 +364,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var facts []fightFacts
 	actors := newActorIndex()
 	initialized, ended := false, false
-	// buffsOnly: the run has read only lines that open a catalogue buff. The
-	// worker's copy of a run that another map's pull ended starts with such
-	// lines (Run.PrepSeed). They lie before the quiet stretch up to the pull,
-	// so they say nothing about its clock: a boss START after them starts the
-	// chain, as it does in the source, where it is the run's first line
-	// (TestR162FlaskBeforeSplitKeepsTheBossClock in raidworker).
-	buffsOnly := false
 	seenEnds := map[int64]bool{}
 	anchor, position := "start", 0
 	runs := 0 // flushed runs, including empty ones; aligns the two Stream passes
@@ -801,14 +790,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			seedOwner = prep.owners()
 			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
 			roster = map[string]bool{}
-			buffsOnly = true
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
-		if start && buffsOnly {
-			chainMs = max(chainMs, e.TimeMs)
-		}
-		buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)
 		stop := e.Kind == model.EncounterEnd && e.Enc != nil
 		if start {
 			delete(seenEnds, e.Enc.ID)
@@ -855,7 +839,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				if startChained || startSeen && !startSpiked {
 					corroborated = max(corroborated, bound)
 				} else if !startSpiked {
-					unvouchedMs = max(unvouchedMs, bound)
+					// No further than the fight's latest line: a run ending
+					// there drops none of them, however far past it the
+					// fight length reaches
+					// (TestFightLengthPastTheLastLineIsNotAmbiguous).
+					unvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))
 				}
 			}
 		}

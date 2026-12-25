@@ -2,12 +2,10 @@ package raidworker
 
 // Synthetic logs only. buiden's review of #162 at 18dc0f30, point 1: a flask
 // handed over a map split is the copy's first line. Its clock lies before the
-// quiet stretch up to the pull, so the copy judged the boss START off the
-// chain, and refused a night whose END carries a fight length that reaches
-// past the run's last line.
+// quiet stretch up to the pull, so the copy's boss START is off the chain, and
+// a fight length reaching past the run's last line made its clock ambiguous.
 
 import (
-	"errors"
 	"fmt"
 	"testing"
 
@@ -22,29 +20,25 @@ func (l *clockLog) flasks(at int64, players []model.Actor) {
 	}
 }
 
-// Not fixed here, and older than the map split: header only, two pulls on map
-// 0. The run ends at the zone line after it, which the copy does not carry, so
-// the second END, 1 ms short of its fight length, is the copy's last line.
-// Pinned as refused; on a real map the copy carries its exit.
-func TestR162MapZeroTwoPullsClockIsRefused(t *testing.T) {
+// The same without a flask or a split, refused before #162 too: header only,
+// two pulls on map 0. The run ends at the zone line after it, which the copy
+// does not carry, so the second END is the copy's last line.
+func TestR162MapZeroTwoPullsKeepTheBossClock(t *testing.T) {
 	c, pl := d16gConfig(t), tenPlayers()
-	for _, tc := range []struct {
-		instance, over int64
-		want           error
-	}{{0, 1, ErrNightIdentity}, {0, 0, nil}, {409, 1, nil}} {
+	for _, over := range []int64{0, 1, 500} {
 		l := newClockLog(t)
 		l.header(0)
-		l.genPull(30000, 700001, genPull{tc.instance, 9, 10}, pl, 60000)
-		l.genPull(230000, 700002, genPull{tc.instance, 9, 10}, pl, 60000+tc.over)
+		l.genPull(30000, 700001, genPull{0, 9, 10}, pl, 60000)
+		l.genPull(230000, 700002, genPull{0, 9, 10}, pl, 60000+over)
 		l.zone(430000, 0, "Synthetic Outside", 0)
 		raw := l.b.Bytes()
 		runs := analyses(t, raw, c)
 		if len(runs) != 1 || runs[0].Bosses != 2 {
-			t.Fatalf("map %d: %d analyses, want one night of two bosses", tc.instance, len(runs))
+			t.Fatalf("%d ms: %d analyses, want one night of two bosses", over, len(runs))
 		}
 		copied, _ := trimAndReparse(t, raw, runs[0])
-		if err := trimmedNightEquivalent(runs[0], analyses(t, copied, c)); !errors.Is(err, tc.want) {
-			t.Errorf("map %d, %d ms: %v, want %v", tc.instance, tc.over, err, tc.want)
+		if err := trimmedNightEquivalent(runs[0], analyses(t, copied, c)); err != nil {
+			t.Errorf("%d ms: the worker refuses it: %v", over, err)
 		}
 	}
 }

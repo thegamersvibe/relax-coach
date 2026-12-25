@@ -136,6 +136,46 @@ func offChainStartEvents(first int64, tail bool) []model.Event {
 	return append(es, modeltest.At(end1+20000).Info(model.Combatant{PlayerID: bram.ID}).Build())
 }
 
+// The END of an off-chain boss often carries a fight length a little past its
+// own stamp. When it is the run's last line, the run ends at it and drops no
+// line of the fight: not ambiguous (#162 follow-up: a night whose copy opens
+// with a flask line was refused). A death stamped past the END, though read
+// before it, is dropped, so that run stays ambiguous.
+func TestFightLengthPastTheLastLineIsNotAmbiguous(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		over, death int64 // past the END's stamp; death 0: none
+		ambiguous   bool
+	}{
+		{"exact", 0, 0, false},
+		{"1 ms", 1, 0, false},
+		{"pull gap", 10000, 0, false},
+		{"death at the END", 9000, -1, false},
+		{"death past the END", 9000, 8000, true},
+		{"death past the fight length", 7000, 8000, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			es := offChainStartEvents(66147, false)
+			end := es[len(es)-1]
+			start := end.TimeMs - end.Enc.FightMs.V
+			enc := *end.Enc
+			enc.FightMs = model.Some(end.TimeMs - start + tc.over)
+			end.Enc = &enc
+			es = es[:len(es)-1]
+			if tc.death != 0 {
+				es = append(es, scopeDeath(end.TimeMs+tc.death))
+			}
+			es = append(es, end)
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) != 1 || r.Runs[0].EndMs != end.TimeMs || r.Runs[0].AmbiguousClock != tc.ambiguous {
+					t.Fatalf("%s: runs=%d ends=%v ambiguous=%v want one run ending at %d, ambiguous=%v", mode, len(r.Runs), runEnds(r), len(r.Runs) == 1 && r.Runs[0].AmbiguousClock, end.TimeMs, tc.ambiguous)
+				}
+			}
+		})
+	}
+}
+
 // #166 item 3: an off-chain START is vouched for only by a later line of
 // its fight stamped within PullGapMs of it and within PullGapMs of the
 // trusted clock before it (boss 7's END, 51,146 ms). Inclusive: a first

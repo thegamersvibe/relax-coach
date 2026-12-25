@@ -4,12 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -77,20 +76,38 @@ func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor, du
 	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", fixture.Number(durationMs))
 }
 
-// onMapZero: the night file names map 0, which it writes as null.
-func onMapZero(t *testing.T, a Analysis) bool {
+// mapZeroTailCut: the copy differs from its map 0 night only in reading the
+// last pull as cut: its partial flag, and the partialFight flag its players
+// get for that pull.
+func mapZeroTailCut(t *testing.T, source Analysis, copied []Analysis) bool {
 	t.Helper()
-	var night struct {
-		Raid map[string]any `json:"raid"`
+	if len(copied) != 1 {
+		return false
 	}
-	if err := json.Unmarshal(a.Night.Bytes, &night); err != nil {
-		t.Fatal(err)
+	var nights [2]map[string]any
+	for i, a := range []Analysis{source, copied[0]} {
+		if err := json.Unmarshal(a.Night.Bytes, &nights[i]); err != nil {
+			t.Fatal(err)
+		}
+		delete(nights[i], "contentHash")
+		delete(nights[i], "sourceLog")
 	}
-	id, ok := night.Raid["instanceId"]
-	if !ok {
-		t.Fatal("night file without raid.instanceId")
+	// The night file writes map 0 as null.
+	if id, ok := nights[0]["raid"].(map[string]any)["instanceId"]; !ok || id != nil {
+		return false
 	}
-	return id == nil
+	pulls := nights[1]["fights"].([]any)
+	last := pulls[len(pulls)-1].(map[string]any)
+	if last["partial"] != true {
+		return false
+	}
+	last["partial"] = false
+	for _, p := range nights[1]["players"].(map[string]any) {
+		if f, ok := p.(map[string]any)["fights"].(map[string]any)[last["id"].(string)].(map[string]any); ok {
+			f["flags"] = slices.DeleteFunc(f["flags"].([]any), func(flag any) bool { return flag == "partialFight" })
+		}
+	}
+	return reflect.DeepEqual(nights[0], nights[1])
 }
 
 func genPages(t *testing.T, raw []byte, c cfg.Config) (out []string) {
@@ -185,11 +202,7 @@ func TestR162OneRuleGenerated(t *testing.T) {
 							// Without trash, a map 0 night of both pulls has no
 							// trusted clock in the copy
 							// (TestR162MapZeroTwoPullsClockIsRefused).
-							var diff *trimDifference
-							err = trimmedNightEquivalent(run, again)
-							cut := trash && errors.As(err, &diff) && strings.HasSuffix(diff.Field, "partial")
-							clock := !trash && errors.Is(err, ErrNightIdentity) && run.Bosses > 1
-							if opening == "header" && onMapZero(t, run) && (cut || clock) {
+							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && trash && mapZeroTailCut(t, run, again) {
 								known++
 							} else if err != nil {
 								t.Errorf("%s run %d: the worker refuses it: %v", id, i, err)

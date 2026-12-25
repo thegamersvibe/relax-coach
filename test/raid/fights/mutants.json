@@ -1903,9 +1903,23 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\t\tunvouchedMs = max(unvouchedMs, bound)\n",
+    "old": "\t\t\t\t\tunvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))\n",
     "new": "",
     "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "unvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))",
+    "new": "unvouchedMs = max(unvouchedMs, bound)",
+    "killed_by": "TestFightLengthPastTheLastLineIsNotAmbiguous",
+    "rule": "a fight length past the fight's latest line is no lost line"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "unvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))",
+    "new": "unvouchedMs = max(unvouchedMs, min(bound, e.TimeMs))",
+    "killed_by": "TestFightLengthPastTheLastLineIsNotAmbiguous",
+    "rule": "a line stamped past the END but read before it still counts"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1942,27 +1956,6 @@
     "old": "trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0",
     "new": "trustedMs, chainMs, unvouchedMs = 0, 0, 0",
     "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif start && buffsOnly {",
-    "new": "\t\tif false && start && buffsOnly {",
-    "killed_by": "TestBuffLinesFirstStartNoClock",
-    "rule": "a run's first lines that only open buffs do not start the clock chain"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)",
-    "new": "_ = opensBuff(e, p.PrepAuraCategories)",
-    "killed_by": "TestBuffLinesFirstStartNoClock",
-    "rule": "any other line before the pull starts the clock chain"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tbuffsOnly = buffsOnly && opensBuff(",
-    "new": "\t\tbuffsOnly = opensBuff(",
-    "killed_by": "TestBuffLinesFirstStartNoClock",
-    "rule": "another line first starts the clock chain, whatever follows it"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
