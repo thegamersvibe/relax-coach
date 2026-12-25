@@ -53,6 +53,19 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		{"flask before B does not reach a third raid", "A 0 f B 0 A2", []string{a0, b1, a0}},
 		{"flask before a dungeon without fights", "A 0 f D 0 B", []string{a0, b1}},
 		{"raid B entered by its pull alone", "A 0 f PB", []string{a0, b1}},
+		// Any line read inside the dungeon opens a run there, so leaving clears.
+		{"flask runs out in a dungeon without fights", "A 0 f D r 0 B", []string{a0, b0}},
+		{"another buff in a dungeon without fights", "A 0 f D u 0 B", []string{a0, b0}},
+		{"combatant line in a dungeon without fights", "A 0 f D c 0 B", []string{a0, b0}},
+		// No zone line between two pulls on two maps: two runs, but no exit, so
+		// every buff seen stays open (#162).
+		{"dungeon pull, flask, raid pull", "0 S f P2", []string{a1}},
+		{"header, dungeon pull, flask, raid pull", "S f P2", []string{a1}},
+		{"raid pull, flask, other raid's pull", "0 P1 f PB", []string{a0, b1}},
+		{"header, raid pull, flask, other raid's pull", "P1 f PB", []string{a0, b1}},
+		{"flask before both pulls", "0 f P1 PB", []string{a1, b1}},
+		{"flask between pulls runs out", "0 P1 f r PB", []string{a0, b0}},
+		{"flask between pulls, then an exit", "0 P1 f PB 0 A2", []string{a0, b1, a0}},
 		// Refused before this rule: the source counted the flask, the copy
 		// lost it (AST-N).
 		{"map-noexit", "m h 0- f B", []string{b1}},
@@ -166,6 +179,14 @@ func flaskWire(t *testing.T, steps string) []byte {
 		case "A2": // raid A again
 			zone(2981, 242)
 			boss(2981, 3338, 242)
+		case "A0": // back in raid A, nothing pulled
+			zone(2981, 242)
+		case "P1": // raid A's first boss, no zone line
+			boss(2981, 3337, 242)
+		case "S": // a listed dungeon's boss, no zone line
+			boss(33, 700001, 1)
+		case "z": // an open-world map with a raid's difficulty
+			zone(1, 243)
 		case "P2": // raid A again, no zone line
 			boss(2981, 3338, 242)
 		case "B": // raid B with one boss
@@ -208,6 +229,8 @@ func flaskWire(t *testing.T, steps string) []byte {
 			flask("SPELL_AURA_REFRESH")
 		case "r":
 			flask("SPELL_AURA_REMOVED")
+		case "u": // a buff outside the catalogue
+			l.line(ms, "SPELL_AURA_APPLIED", append(append(fixture.Actor(l.p), fixture.Actor(l.p)...), "900199", fixture.Text("Synthetic Blessing"), "0x1", "BUFF")...)
 		case "H":
 			l.header(ms)
 		case "long":

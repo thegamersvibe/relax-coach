@@ -101,20 +101,21 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	var enteredID int64 // the instance id the entered zone line named
 	var zones [][2]int64
 	state := zoneUnknown
-	inferred := false // the first pull after the header was read (fights.Build infers once)
 	if a.offset > 0 {
 		var report logfmt.ParseReport
 		for event := range logfmt.Decode(contextReader{ctx, io.NewSectionReader(f, 0, a.offset)}, &report) {
 			if event.Kind == model.Header {
 				// A header resets the parser to inside, zone unknown.
 				headerOffset, headerLength = event.Offset, event.Len
-				zones, state, inferred, enteredID = nil, zoneUnknown, false, 0
+				zones, state, enteredID = nil, zoneUnknown, 0
 				continue
 			}
-			if event.Kind == model.EncounterStart && event.Enc != nil && event.Enc.InstanceID.Present && state == zoneUnknown && !inferred {
-				inferred = true
-				if event.Enc.InstanceID.V != 0 {
-					state = zoneInferred // instance 0 stays unknown: a map line is an open-world run
+			if event.Kind == model.EncounterStart && event.Enc != nil && event.Enc.InstanceID.Present && (state == zoneUnknown || state == zoneInferred) {
+				// With no zone line since the header, the last pull's map is
+				// the run's: fights.Build opens a run per map.
+				state = zoneInferred
+				if event.Enc.InstanceID.V == 0 {
+					state = zoneUnknown // a map line is an open-world run
 				}
 				continue
 			}

@@ -36,7 +36,7 @@ func tankSpecFight(boss bool, at, share int64, talents [][3]int64) []model.Event
 	var end model.Event
 	if boss {
 		var start model.Event
-		start, end = modeltest.Encounter(model.Encounter{ID: at / 100000, Name: "Invented Spec Boss", InstanceID: model.Some(43), Difficulty: 1, GroupSize: 10, FightMs: model.Some(1000), Success: model.Some(1)}, at, at+1000)
+		start, end = modeltest.Encounter(model.Encounter{ID: at / 100000, Name: "Invented Spec Boss", InstanceID: model.Some(9043), Difficulty: 1, GroupSize: 10, FightMs: model.Some(1000), Success: model.Some(1)}, at, at+1000)
 		es = append(es, start)
 	}
 	hit := modeltest.At(at+1).Src(tankSpecPlayer).Dst(tankSpecGiant).Damage(100, -1).Build()

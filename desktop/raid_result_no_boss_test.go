@@ -45,6 +45,31 @@ func raidBossBoundaryLog(t *testing.T, trash, boss, partial bool, success int64)
 	return raw.Bytes()
 }
 
+// raidListedTrashLog is a trash-only visit to Training Instance (99) by a
+// group of members players, all in one pull. A listed raid needs a group above
+// raid_group_size_above (5) to read as listed: a smaller group's run reads as
+// the unlisted map would, with no listed-raid notice.
+func raidListedTrashLog(t *testing.T, members int) []byte {
+	t.Helper()
+	var raw bytes.Buffer
+	at := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
+	fixture.Write(&raw, at, 3, "ZONE_CHANGE", fixture.Number(99), fixture.Text("Training Instance"), fixture.Number(1))
+	enemy := model.Actor{ID: "Creature-0-1-99-1-900001-000001", Name: "Training Guard", Flags: 0xa48}
+	for i := 0; i < members; i++ {
+		player := model.Actor{ID: "Player-999-FA001ABC", Name: "Alia-PvP-EU", Flags: 0x511}
+		if i > 0 {
+			player = model.Actor{ID: fmt.Sprintf("Player-999-FA0020%02d", i), Name: fmt.Sprintf("Member%d-PvP-EU", i), Flags: 0x514}
+		}
+		fields := append(fixture.Actor(player), fixture.Actor(enemy)...)
+		for _, n := range []int64{87, 99, -1, 1, 0, 0, 0, 0, 0, 0} {
+			fields = append(fields, fixture.Number(n))
+		}
+		fixture.Write(&raw, at.Add(time.Duration(i)*time.Second), 3, "SWING_DAMAGE_LANDED", fields...)
+	}
+	fixture.Write(&raw, at.Add(2*time.Minute), 3, "ZONE_CHANGE", fixture.Number(0), fixture.Text("Training Outdoors"), fixture.Number(1))
+	return raw.Bytes()
+}
+
 func TestRaidNoBossLegacyFilename(t *testing.T) {
 	first := time.Date(2026, 12, 9, 0, 30, 0, 0, time.UTC).UnixMilli()
 	run := fights.Run{Kind: model.RunRaid, StartMs: first - 86400000, Fights: []model.Fight{{StartMs: first + 86400000}, {StartMs: first}}}
