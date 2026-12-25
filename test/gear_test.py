@@ -713,6 +713,19 @@ for slot in ('Finger', 'Trinket'):
             ('the next one is in the bags: no line for the third', dict(extra=[(THIRD, 160.0)], bags=[NEXT]), [(RING, None), (REP_RING, None)])):
         got = named_next(slot, **args)
         check(got == (None, want), f'{slot}, {title} (got {got})')
+# Two one-handers: the main hand picks the better reward. The other one is in the bags, but not listed there, because it is weaker
+# than the worn main hand. The off-hand must not send the player to check his standing for it.
+for bags, want in (([], LINE % 'Next Band'), ([NEXT], None)):
+    hands = [r for r in equipped_rows(51) if r[0] not in (SNAPSHOT[16], SNAPSHOT[17])] + [
+        item(SNAPSHOT[16], 180.0, 'MainHand'), item(SNAPSHOT[17], 60.0, 'SecondaryHand'), item(RING, 150.0, 'SecondaryHand')] + [
+        item(i, s, hand) for i, s in ((REP_RING, 210.0), (NEXT, 170.0)) for hand in ('MainHand', 'SecondaryHand')]
+    L, G, FC, c = client(51, hands, next_facts, **SHUT)
+    for iid in (RING, REP_RING, NEXT): G.LOCS[iid] = 'INVTYPE_WEAPON'
+    G.STATE.bags = L.table_from(bags)
+    FC.Refresh(FC, 'test')
+    mh, oh = c.gear.slots[16], c.gear.slots[17]
+    got = (mh.best.id, oh.best.id, oh.better and oh.better.text, len(c.gear.owned))
+    check(c.lastError is None and got == (REP_RING, RING, want, 0), f'off-hand, bags {bags}: {want or "no line"} (got {got})')
 # A name that isn't text counts as none: the item number is shown, and the gear section goes on.
 for bad in (Lua('{}'), Lua('true'), 7):
     broken = dict(better_facts)

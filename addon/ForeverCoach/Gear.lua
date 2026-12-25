@@ -559,18 +559,19 @@ function G:Audit(snap)
         return a.gain > b.gain
     end)
     -- no line for a reward that is worn, listed from the bags, or the pick for another slot
-    local has, picked = {}, {}
+    local has, inBags, picked = {}, {}, {}
     for _, eq in pairs(snap.equipped) do has[eq.id] = true end
     for _, o in ipairs(out.owned) do has[o.id] = true end
+    for _, it in ipairs(snap.bags or {}) do inBags[it.id] = true end -- listed or not
     for _, e in pairs(out.slots) do if e.best then picked[e.best.id] = true end end
     for _, inv in ipairs(order) do
         local e = out.slots[inv]
         if e.better and (has[e.better.id] or picked[e.better.id]) then
             e.better = nil
             for _, r in ipairs(rewardsFor[inv]) do
-                if has[r.id] then break end -- he owns a better one than the rest
+                if has[r.id] or inBags[r.id] then break end -- he owns a better one than the rest
                 -- the pick for another slot (the second ring): the next reward takes the line
-                if not picked[r.id] and not named[r.id] then nameReward(e, r); break end
+                if not picked[r.id] then nameReward(e, r); break end
             end
         end
     end
