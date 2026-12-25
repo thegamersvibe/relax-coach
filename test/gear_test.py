@@ -878,6 +878,20 @@ line = [str(t.fix) for t in c.findings.values() if 'Crafted Helm' in str(t.fix)]
 check(len(line) == 1 and line[0].endswith('Crafted with Blacksmithing. (Blacksmithing 300 needed to craft it)') and 'requires skill' not in line[0],
       f'the line for a crafted helm names one rank (got {line})')
 
+# A one-hand weapon that is best for both hands: the copy in the bags goes in one, a second copy for the other is still advised.
+SWORD = 900714
+two_facts[SWORD] = dict(two_facts[PLAIN_HELM], name='Plain Sword')
+sword_rows = equipped_rows(60) + [(iid, slot, 55, 60, score, 'Alliance', 'protection') for iid, slot, score in (
+    (SWORD, 'MainHand', 200.0), (SWORD, 'SecondaryHand', 200.0), (PLAIN_HELM, 'Head', 400.0), (NECK, 'Neck', 400.0), (CLOAK, 'Back', 400.0))]
+for title, bags in (('alone', []), ('beside three better upgrades', [BAG_PLAIN, BAG_NECK, (CLOAK, 'INVTYPE_CLOAK')])):
+    got = [t for t, _ in bag_lines([(SWORD, 'INVTYPE_WEAPON')] + bags, sword_rows) if 'Plain Sword' in t]
+    want = ([] if bags else ['Upgrade in your bags: Plain Sword for Main Hand']) + ['Off Hand: Plain Sword is >100% better']
+    check(got == want, f'a sword in the bags {title}: the other hand keeps its advice (got {got})')
+for inv, loc in ((11, 'INVTYPE_FINGER'), (13, 'INVTYPE_TRINKET')):  # never the same ring or trinket twice
+    pair_rows = [r if r[0] != SNAPSHOT[inv + 1] else r[:4] + (30.0,) + r[5:] for r in equipped_rows(60)]
+    got = [t for t, _ in bag_lines([(NECK, loc)], pair_rows + [(NECK, GQ_SLOT[inv], 55, 60, 200.0, 'Alliance', 'protection')]) if 'Plain Neck' in t]
+    check(len(got) == 1 and 'in your bags' in got[0], f'a {GQ_SLOT[inv].lower()} in the bags: no trip for a second one (got {got})')
+
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')
 sys.exit(1 if fails else 0)
