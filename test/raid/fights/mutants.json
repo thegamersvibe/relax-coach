@@ -2140,17 +2140,10 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tif pendingExit && (e.Kind == model.AuraRemoved || e.Src.ID == e.Dst.ID) {\n",
-    "new": "\t\t\tif pendingExit {\n",
+    "old": "{ return l.given })\n",
+    "new": "{ return l.given && false })\n",
     "killed_by": "TestPrepSeedAcrossRuns",
     "rule": "1.13.0: a buff another player gave is not handed over"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(e.Kind == model.AuraRemoved || e.Src.ID == e.Dst.ID)",
-    "new": "e.Src.ID == e.Dst.ID",
-    "killed_by": "TestPrepSeedAcrossRuns",
-    "rule": "1.13.0: a removal counts whoever caused it"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

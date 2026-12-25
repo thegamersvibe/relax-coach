@@ -142,8 +142,9 @@ type Run struct {
 	// still open when this run read its first line. What an ending run leaves
 	// open for the next one (see flush): nothing when a header ends it;
 	// otherwise, after an instance with a nonzero id and difficulty, only
-	// buffs players put on themselves outside since its exit; after any other
-	// run, every open buff. The end of the file ends a run the same way, with no run after it.
+	// buffs players put on themselves outside since its exit (hand); after any
+	// other run, every open buff. The end of the file ends a run the same way,
+	// with no run after it.
 	// The worker's trimmed copy puts these lines before the run's own. Never
 	// part of the night file, the pack or a fight's identity.
 	// Only the lines of players in the run's pulls are kept (ofPulls). A
@@ -171,10 +172,11 @@ var buildObserver func(events []model.Event, p Params, r Result, err error)
 type prepCarry map[string]map[int64]prepLine // player -> spell -> line
 
 // prepLine is the line that opened a buff: its clock and place in the log.
-// handed marks one that an ended run handed to the next.
+// given marks one that another unit put on the player, handed one that an
+// ended run handed to the next.
 type prepLine struct {
 	ms, offset, length int64
-	handed             bool
+	given, handed      bool
 }
 
 func (open prepCarry) observe(e model.Event, categories map[int64]string) {
@@ -201,7 +203,7 @@ func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 				}
 			}
 		}
-		buffs[spell] = prepLine{ms: e.TimeMs, offset: e.Offset, length: e.Len}
+		buffs[spell] = prepLine{ms: e.TimeMs, offset: e.Offset, length: e.Len, given: e.Src.ID != e.Dst.ID}
 	}
 }
 
@@ -228,9 +230,11 @@ func (open prepCarry) owners() map[int64]string {
 	return out
 }
 
-// hand marks every open buff as handed over by the run that ended.
+// hand marks every open buff as handed over by the run that ended. A given one
+// is not: its line would carry the caster into the worker's copy.
 func (open prepCarry) hand() {
 	for _, buffs := range open {
+		maps.DeleteFunc(buffs, func(_ int64, l prepLine) bool { return l.given })
 		for spell, l := range buffs {
 			l.handed = true
 			buffs[spell] = l
@@ -286,9 +290,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		return Result{}, err
 	}
 	var result Result
-	// outside holds the buffs players put on themselves since the pending
-	// exit. They are in prep too, for a return to the run; flush hands them
-	// to the next run.
+	// outside holds the buffs read since the pending exit. They are in prep
+	// too, for a return to the run; flush hands them to the next run.
 	var prep, outside prepCarry
 	if p.DetailsFor != nil && len(p.PrepAuraCategories) > 0 {
 		prep, outside = prepCarry{}, prepCarry{}
@@ -741,9 +744,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !enabled {
 			prep.observe(e, p.PrepAuraCategories)
-			// Only a buff the player put on himself is handed over: another's
-			// line would carry that caster into the worker's copy.
-			if pendingExit && (e.Kind == model.AuraRemoved || e.Src.ID == e.Dst.ID) {
+			if pendingExit {
 				outside.observe(e, p.PrepAuraCategories)
 			}
 			return nil

@@ -68,10 +68,11 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		{"stranger's flask in town", "A 0 s B", []string{a0, b0}},
 		{"logger's flask, then a raid without the logger", "PA m f o PB", []string{a0, b0}},
 		{"raid B's second pull with another player", "A 0 f o B me PB", []string{a0, b0 + " | " + b1}},
-		// Only a buff the player put on himself: another caster's name must
-		// not reach the copy, nor make him its logger.
+		// Not a buff that another player gave last: the caster's name must not
+		// reach the copy, nor make him its logger.
 		{"stranger's buff on a raider", "A 0 g B", []string{a0, b0}},
-		{"stranger's buff on top of the own flask", "A 0 f g B", []string{a0, b1}},
+		{"stranger's buff, then the own flask", "A 0 g f B", []string{a0, b1}},
+		{"stranger's buff on top of the own flask", "A 0 f g B", []string{a0, b0}},
 		{"logger's buff on a raider, then a raid without the logger", "PA m o i PB", []string{a0, b0}},
 		// A header drops what a run handed over, also when nothing was read
 		// between the zone line and the header.
@@ -93,7 +94,7 @@ func TestFlaskBetweenRaids(t *testing.T) {
 
 // No copy names a player who is only in the gap before its raid.
 func TestCopyLeavesStrangersOut(t *testing.T) {
-	raw := flaskWire(t, "A 0 s f g B")
+	raw := flaskWire(t, "A 0 s g f B")
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
 	if err != nil || len(runs) != 2 {
 		t.Fatalf("runs=%d %v", len(runs), err)
