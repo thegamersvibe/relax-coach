@@ -28,6 +28,7 @@ func officerWaterFight() model.Fight {
 }
 
 func TestOfficerAvoidableWeightAndOff(t *testing.T) {
+	t.Parallel()
 	f := officerWaterFight()
 	for _, tc := range []struct {
 		section string
@@ -156,6 +157,7 @@ func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
 // hit admitted, like Boiling Water) and Fel Fire (a stay rule: a hit 750-1300
 // ms after his previous one is admitted, like Rotting Spit).
 func TestOfficerAvoidableScopeAndExactWeights(t *testing.T) {
+	t.Parallel()
 	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3339,"spellId":1291088,"enabled":true,"weight":0.5},{"encounterId":3339,"spellId":1313148,"enabled":true,"weight":0.25},{"encounterId":3337,"spellId":1250494,"enabled":false}],"progressBosses":[]}`)
 	requireNoDroppedEntry(t, c)
 	c.Scoring.CountPenalties["avoidable_per_maxhp"] = 50 // keeps a half tenth to round (91.25)
@@ -203,6 +205,7 @@ func TestOfficerAvoidableSummaryBoundAndNoDeathReclassification(t *testing.T) {
 }
 
 func TestOfficerAvoidableNeutralIsByteIdentical(t *testing.T) {
+	t.Parallel()
 	f := officerWaterFight()
 	base := officerConfig(t, "")
 	want, _ := json.Marshal(score.Score([]model.Fight{f}, nil, nil, base))

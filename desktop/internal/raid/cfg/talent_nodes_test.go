@@ -21,7 +21,7 @@ func TestTalentNodesValidation(t *testing.T) {
 		{"invalid threshold", "31", "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			if err := os.WriteFile(filepath.Join(dir, "talent-nodes.json"), []byte(strings.Replace(valid, tc.old, tc.replacement, 1)), 0600); err != nil {
 				t.Fatal(err)
 			}

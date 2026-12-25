@@ -42,7 +42,7 @@ func tunedScoring(t *testing.T, edit func(map[string]any)) cfg.Config {
 			t.Fatal(err)
 		}
 	}
-	c, err := cfg.Load(dir)
+	c, err := loadRules(t, os.DirFS(dir), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +59,7 @@ func decimalHealerConfig(t *testing.T, team, individual, output float64) cfg.Con
 }
 
 func TestSecondHealerDecimalCoverage(t *testing.T) {
+	t.Parallel()
 	for _, x := range []struct {
 		team, individual float64
 		want             int
@@ -99,6 +100,7 @@ func TestSecondHealerDecimalScore(t *testing.T) {
 }
 
 func TestSecondHealerIndividualDecimalShare(t *testing.T) {
+	t.Parallel()
 	c := decimalHealerConfig(t, .71, .29, 100)
 	f := healingFixture()
 	p := part(t, playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), f.Players[0]), "output")
@@ -108,6 +110,7 @@ func TestSecondHealerIndividualDecimalShare(t *testing.T) {
 }
 
 func TestSecondHealerExactThresholds(t *testing.T) {
+	t.Parallel()
 	for _, w := range []float64{15, 60} {
 		c := enchantWeightOnUsed(decimalHealerConfig(t, .29, .71, w))
 		f := healingFixture()

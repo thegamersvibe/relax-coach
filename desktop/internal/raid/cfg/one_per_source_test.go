@@ -102,6 +102,7 @@ func TestOnePerSourceValidation(t *testing.T) {
 
 // The shipped Boulder Toss carries the flag; no other mechanic does.
 func TestShippedOnePerSourceOnlyBoulderToss(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadFS(shippedRules)
 	if err != nil {
 		t.Fatal(err)

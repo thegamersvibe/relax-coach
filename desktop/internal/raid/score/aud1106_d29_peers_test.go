@@ -14,6 +14,7 @@ import (
 // score. Before D29, the healer who healed the switched-off damage gained
 // answered healing and the other healer's Output share fell.
 func TestA08SwitchNeverHurtsPeers(t *testing.T) {
+	t.Parallel()
 	f := fixture("healer", "healer", "tank", "dps", "dps", "dps")
 	f.InstanceID, f.EncounterID = 2981, 3344
 	a, b, tank, dps := f.Players[0], f.Players[1], f.Players[2], f.Players[3]

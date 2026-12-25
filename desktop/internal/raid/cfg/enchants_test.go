@@ -209,13 +209,13 @@ func TestEnchantFileRefusals(t *testing.T) {
 		"wrong schema": func(d map[string]any) { d["schema"] = 2 },
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			change(t, dir, "enchants.json", edit)
 			refusedField(t, dir, "enchants.json", "")
 		})
 	}
 	t.Run("largest id and longest name load", func(t *testing.T) {
-		dir := copyData(t)
+		dir := copyValidationData(t)
 		change(t, dir, "enchants.json", func(d map[string]any) {
 			d["known_enchants"] = []any{map[string]any{"id": 1000000, "name": strings.Repeat("x", 80)}}
 		})

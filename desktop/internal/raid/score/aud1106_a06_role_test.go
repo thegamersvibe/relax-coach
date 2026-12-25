@@ -71,6 +71,7 @@ func TestA06DoubleAndCap(t *testing.T) {
 }
 
 func TestA06Policy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		factor, cap float64
 		k           int
@@ -168,6 +169,7 @@ func TestA06NeededOnly(t *testing.T) {
 // Exercise the app's embedded rule directory and the worker's disk rules
 // through their shared hosted loader. No local cache or external baseline.
 func TestA06AppWorker(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../cfg/testdata/hosted-rules/raid-prep-rules-v1.json")
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +212,7 @@ func TestA06AppWorker(t *testing.T) {
 }
 
 func TestA06OnlyAdds(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"dps", "tank", "healer"} {
 		lifted, ranked, unranked := false, false, false
 		for seed := range 32 {

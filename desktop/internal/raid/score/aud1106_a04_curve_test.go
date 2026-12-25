@@ -27,6 +27,7 @@ func TestA04Effective(t *testing.T) {
 }
 
 func TestA04RatioCurve(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadFS(os.DirFS("../../../../rules/raid"))
 	if err != nil {
 		t.Fatal(err)

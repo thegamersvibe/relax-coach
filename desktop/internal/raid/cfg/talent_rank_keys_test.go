@@ -24,7 +24,7 @@ func TestTalentRankKeysCanonical(t *testing.T) {
 		{"zero_then_canonical", `"0105941": 31, "105941": 1`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			if _, err := cfg.Load(dir); err != nil {
 				t.Fatalf("canonical control: %v", err)
 			}
@@ -33,7 +33,7 @@ func TestTalentRankKeysCanonical(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			anchor := []byte(`"105941": 1`)
+			anchor := []byte(`"105941":1`)
 			if bytes.Count(raw, anchor) != 1 {
 				t.Fatal("rank-key fixture anchor must be unique")
 			}

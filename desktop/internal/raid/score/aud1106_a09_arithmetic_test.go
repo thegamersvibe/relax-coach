@@ -141,6 +141,7 @@ func TestA09ShuffleRanks(t *testing.T) {
 // accept it belongs to the measure; this test starts at combine, exercises
 // both farm pools, and holds every competitor fixed at the off score.
 func TestA09AddOnlyThroughRank(t *testing.T) {
+	t.Parallel()
 	c := a09Rules()
 	for _, role := range []string{"dps", "healer", "tank"} {
 		for _, percent := range []int64{0, 14, 15, 59, 60, 61, 100} {

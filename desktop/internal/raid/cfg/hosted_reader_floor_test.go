@@ -27,6 +27,7 @@ func readerFixture(t *testing.T, name string) []byte {
 // applied; the copy served to an older reader is the same rules with the
 // built-in avoidable policy, so both readers agree on everything else.
 func TestHostedReaderFloorParityWithSite(t *testing.T) {
+	t.Parallel()
 	full := hostedConfig(t, readerFixture(t, "with-avoidable.json"))
 	older := hostedConfig(t, readerFixture(t, "older-reader.json"))
 	if full.RulesSource() != older.RulesSource() || full.ConfigVersion() != older.ConfigVersion() {

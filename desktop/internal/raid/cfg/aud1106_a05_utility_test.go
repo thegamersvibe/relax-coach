@@ -29,10 +29,11 @@ func checkA05Refusal(t *testing.T, dir string, keys ...string) {
 }
 
 func TestA05UtilityLoader(t *testing.T) {
+	t.Parallel()
 	load(t, seedDir)
 	for _, role := range []string{"healer", "tank", "dps"} {
 		t.Run(role, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			change(t, dir, "scoring.json", func(d map[string]any) {
 				parts := d["core_parts"].(map[string]any)
 				parts[role] = append(parts[role].([]any), "utility")
@@ -41,7 +42,7 @@ func TestA05UtilityLoader(t *testing.T) {
 		})
 	}
 	t.Run("generic", func(t *testing.T) {
-		dir := copyData(t)
+		dir := copyValidationData(t)
 		change(t, dir, "scoring.json", func(d map[string]any) {
 			d["measure_weights"].(map[string]any)["utility"] = map[string]int{"dispels": 100}
 		})
