@@ -842,6 +842,16 @@ check(len(got) == 1 and 'in your bags' in got[0][0] and NOTE in got[0][1], f'no 
 got = [(t, f) for t, f in bag_lines([BAG_HELM], skills={'Blacksmithing': 225}) if 'Head' in t]
 check(len(got) == 1 and 'Bag Helm' in got[0][0] and 'needs' not in got[0][1], f'rank read and high enough: one line, no note (got {got})')
 
+# A one-hand weapon that is best for both hands: the copy in the bags goes in one, a second copy for the other is still advised.
+SWORD = 900714
+two_facts[SWORD] = dict(two_facts[PLAIN_HELM], name='Plain Sword')
+sword_rows = equipped_rows(60) + [(iid, slot, 55, 60, score, 'Alliance', 'protection') for iid, slot, score in (
+    (SWORD, 'MainHand', 200.0), (SWORD, 'SecondaryHand', 200.0), (PLAIN_HELM, 'Head', 400.0), (NECK, 'Neck', 400.0), (CLOAK, 'Back', 400.0))]
+for title, bags in (('alone', []), ('beside three better upgrades', [BAG_PLAIN, BAG_NECK, (CLOAK, 'INVTYPE_CLOAK')])):
+    got = [t for t, _ in bag_lines([(SWORD, 'INVTYPE_WEAPON')] + bags, sword_rows) if 'Plain Sword' in t]
+    want = ([] if bags else ['Upgrade in your bags: Plain Sword for Main Hand']) + ['Off Hand: Plain Sword is >100% better']
+    check(got == want, f'a sword in the bags {title}: the other hand keeps its advice (got {got})')
+
 # One crafting rank in the line, never GearQuest's "(requires skill 1)" beside it.
 line_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 400.0, 'Alliance', 'protection')]
 line_facts = dict(FACTS)

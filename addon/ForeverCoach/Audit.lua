@@ -127,8 +127,8 @@ function A:Run(c)
         end
         local ownedSlot, ownedItem = {}, {}
         for _, o in ipairs(gear.owned or {}) do
-            if not o.note then ownedSlot[o.inv] = true end
-            ownedItem[o.id] = true
+            -- a sure item only takes its own slot: a second copy may still be worth a trip for the other hand
+            if o.note then ownedItem[o.id] = true else ownedSlot[o.inv] = true end
         end
         for inv, e in pairs(gear.slots) do
             local b = e.best
