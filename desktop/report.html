@@ -339,5 +339,5 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
   {{if and .BestName .Equipped (gt .GapPct 0)}}<div class="gap">+{{.GapText}}</div>{{end}}
   {{if eq .Status "unknown"}}<div class="gap" style="color:var(--dim)">?</div>{{end}}
  </div>
- <div class="tip">{{if .Note}}{{.Note}}{{else if eq .Status "unknown"}}Equipped. Not scored for this spec: comparable scoring data is unavailable.{{else if not .BestName}}No recommendation for this slot.{{else if and .Equipped (eq .GapPct 0)}}✓ Good for your level.{{else}}Upgrade: <b>{{.BestName}}</b>{{if .BestWhere}}<br>{{.BestWhere}}{{end}}<br>{{short .BestHow}}{{if .Better}}<br><span class="gscore">{{.Better}}</span>{{end}}{{end}}</div>
+ <div class="tip">{{if .Note}}{{.Note}}{{else if eq .Status "unknown"}}Equipped. Not scored for this spec: comparable scoring data is unavailable.{{else if not .BestName}}No recommendation for this slot.{{else if and .Equipped (eq .GapPct 0)}}✓ Good for your level.{{else}}Upgrade: <b>{{.BestName}}</b>{{if .BestNote}} <span class="gscore">({{.BestNote}})</span>{{end}}{{if .BestWhere}}<br>{{.BestWhere}}{{end}}<br>{{short .BestHow}}{{if .Better}}<br><span class="gscore">{{.Better}}</span>{{end}}{{end}}</div>
 </div>{{end}}

@@ -69,6 +69,7 @@ type SlotView struct {
 	GapPct                                    int
 	GapText                                   string // shown gain: "45%", ">100%" (pctText)
 	Better                                    string // as in Finding
+	BestNote                                  string // why the player may not get or wear the best item, in the addon's words; mostly empty
 }
 
 type TalentView struct {

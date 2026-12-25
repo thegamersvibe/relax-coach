@@ -294,6 +294,67 @@ func TestGearViewWithoutBetterRewardUnchanged(t *testing.T) {
 	}
 }
 
+// slotTip renders the report and returns the tooltip of the one slot that has a pick.
+func slotTip(t *testing.T, c CharView) string {
+	t.Helper()
+	html, err := renderReportBody(View{Chars: []CharView{c}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(html, `<div class="tip">Upgrade: `); n != 1 {
+		t.Fatalf("%d slots with a pick, want 1", n)
+	}
+	_, tip, _ := strings.Cut(html, `<div class="tip">Upgrade: `)
+	tip, _, _ = strings.Cut(tip, "</div>")
+	return tip
+}
+
+func noteTip(t *testing.T, notes string) string {
+	t.Helper()
+	return slotTip(t, gearTestChar(t, `snapshot={name="Probe",level=60,class="WARRIOR",equipped={[1]={id=1}},equipmentState={[1]="equipped"}},
+		gear={status="ok",slots={[1]={scoreStatus="known",gapPct=20,best={name="A",how="B",where="C"`+notes+`}}}}`))
+}
+
+// test/gear_slot_note_save.lua is what the addon really saves for a pick in the bags whose profession rank can't be read.
+func TestGearViewSlotNoteFromAddonSave(t *testing.T) {
+	data, err := os.ReadFile("../test/gear_slot_note_save.lua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := ParseSavedVariables(string(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chars := buildChars(M(vars["ForeverCoachDB"]))
+	if len(chars) != 1 {
+		t.Fatalf("character count = %d", len(chars))
+	}
+	const note = ` <span class="gscore">(needs Blacksmithing 225 to wear it; check your rank)</span>`
+	if tip := slotTip(t, chars[0]); !strings.HasPrefix(tip, "<b>Bag Helm</b>"+note+"<br>") {
+		t.Errorf("the slot's tooltip has no note behind the name: %s", tip)
+	}
+	if card := bagCard(t, chars[0]); !strings.Contains(card, note) {
+		t.Errorf("the bags card has another note: %s", card)
+	}
+}
+
+// Several notes are joined as in the game window (Audit.lua), and shown as text.
+func TestGearViewSlotNotesJoinedAsText(t *testing.T) {
+	want := `<b>A</b> <span class="gscore">(asks for &lt;b&gt;X&lt;/b&gt;; needs Y)</span><br>C<br>B`
+	if got := noteTip(t, `,notes={"asks for <b>X</b>","needs Y"}`); got != want {
+		t.Fatalf("tooltip:\n got %s\nwant %s", got, want)
+	}
+}
+
+// The expected text is what 2.0.0 writes.
+func TestGearViewSlotWithoutNotesUnchanged(t *testing.T) {
+	for _, notes := range []string{"", ",notes={}"} {
+		if got := noteTip(t, notes); got != "<b>A</b><br>C<br>B" {
+			t.Errorf("tooltip without a note (%q): %s", notes, got)
+		}
+	}
+}
+
 // The expected text is the card as 2.0.0 writes it.
 func TestGearViewBagCardWithoutNoteUnchanged(t *testing.T) {
 	want := `<ul class="owned"><li><b>A</b> → Head <span class="gscore">about &#43;&gt;100%</span></li><li><b>B</b> → Neck </li></ul>`

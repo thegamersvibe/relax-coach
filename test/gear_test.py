@@ -946,6 +946,21 @@ if '--write-save' in sys.argv:
 want = open(BETTER_SAVE, encoding='utf-8').read() if os.path.exists(BETTER_SAVE) else ''
 check(got == want, f'the better reward is saved as the desktop app reads it (test/gear_better_save.lua){"" if got == want else ", got:" + chr(10) + got}')
 
+# The same for test/gear_slot_note_save.lua: the best head item is in the bags, and its profession rank can't be read.
+SLOT_NOTE_SAVE = os.path.join(ROOT, 'test', 'gear_slot_note_save.lua')
+L, G, FC, c = client(60, bag_rows, bag_facts, skills={}, folded=True)
+G.STATE.bags = L.table_from([HELM])
+FC.Refresh(FC, 'test')
+(saved,) = G.ForeverCoachDB.chars.values()
+got = 'ForeverCoachDB = ' + lua_text(dict(schema=G.ForeverCoachDB.schema, chars=dict(Probe=dict(
+    snapshot=dict(name='Probe', level=saved.snapshot.level, equipped={1: dict(id=saved.snapshot.equipped[1].id)},
+                  equipmentState={1: saved.snapshot.equipmentState[1]}),
+    gear=dict(status=saved.gear.status, slots={1: saved.gear.slots[1]}, owned=saved.gear.owned))))) + '\n'
+if '--write-save' in sys.argv:
+    open(SLOT_NOTE_SAVE, 'w', encoding='utf-8', newline='\n').write(got)
+want = open(SLOT_NOTE_SAVE, encoding='utf-8').read() if os.path.exists(SLOT_NOTE_SAVE) else ''
+check(got == want, f'the note of the best item is saved as the desktop app reads it (test/gear_slot_note_save.lua){"" if got == want else ", got:" + chr(10) + got}')
+
 # One crafting rank in the line, never GearQuest's "(requires skill 1)" beside it.
 line_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 400.0, 'Alliance', 'protection')]
 line_facts = dict(FACTS)
