@@ -62,7 +62,10 @@ type Params struct {
 	BossUnits                   func(encounterID int64) []CreatureSelector
 	// MeleeUnits are the encounter's melee units (cfg melee_units): selected
 	// into Fight.MeleeUnits, read by the tank-role rules only.
-	MeleeUnits      func(encounterID int64) []CreatureSelector
+	MeleeUnits func(encounterID int64) []CreatureSelector
+	// ListedAdds are the encounter's adds that have to die (cfg target_rule):
+	// the health rule never picks one as the boss unit.
+	ListedAdds      func(encounterID int64) []CreatureSelector
 	TalentNode      func(int64) (tree, class, spec string, maxRanks int64, ok bool)
 	TalentMinPoints int64
 	ClassSpell      func(int64) string

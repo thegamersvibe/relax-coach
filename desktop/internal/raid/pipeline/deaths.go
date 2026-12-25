@@ -41,7 +41,7 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
 	ordered := f
 	ordered.Events = events
-	spirit := cfg.SpiritDeaths(ordered)
+	spirit, open := cfg.PriestDeaths(ordered)
 	used := map[int]bool{}
 	out := []DeathView{}
 	for _, d := range deaths {
@@ -58,11 +58,14 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 		}
 		end := -1
 		for i, e := range events {
-			if used[i] || !e.IsDeath() || e.Dst.ID != d.Player.ID {
+			if used[i] || !e.IsDeath() && !open[i] || e.Dst.ID != d.Player.ID {
 				continue
 			}
 			if e.TimeMs == d.TimeMs {
 				end = i
+				if open[i] {
+					end = i + 1 // the killing hit is the death itself
+				}
 			} else if j, ok := spirit[i]; ok && j >= 0 && events[j].TimeMs == d.TimeMs {
 				end = j + 1 // his death stands at the hit that killed him
 			} else {

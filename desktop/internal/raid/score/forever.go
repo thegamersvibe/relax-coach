@@ -29,11 +29,18 @@ const AbsorbsReaderReady = false
 // On since scoring 1.11.0: the site's night reader accepts the label.
 const WarcraftLogsReaderReady = true
 
+// noTankNumber: a tank is compared with tanks only (scoring 1.14.0). Public
+// numbers of a spec that is no tank spec come from damage dealers, so a tank
+// with such talents has none and goes to our other tanks.
+func noTankNumber(v *playerView, profile string, c cfg.Config) bool {
+	return v.role == "tank" && !slices.Contains(c.PrimaryTankSpecs(), profile)
+}
+
 // profile is the outside-cell profile (lookupProfile): f.Specs for every spec
 // but DRUID.feral, whose cell follows his form ("" when unclear: no cell).
 func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
-	if !f.Boss || f.Success != model.Some(1) {
+	if !f.Boss || f.Success != model.Some(1) || noTankNumber(v, profile, c) {
 		return partResult{}, false
 	}
 	metric := "dps"

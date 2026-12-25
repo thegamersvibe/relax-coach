@@ -20,7 +20,8 @@ type fightView struct {
 	clock  bool
 	revive map[int][]string // cfg.Revivals: who comes alive at each log line
 	corpse map[int]bool     // cfg.CorpseHits: lines on a corpse, left out of avoidable attribution
-	spirit map[int]int      // cfg.SpiritDeaths: a priest's late death line -> the hit that killed him
+	spirit map[int]int      // cfg.PriestDeaths: a priest's late death line -> the hit that killed him
+	open   map[int]bool     // cfg.PriestDeaths: killing hits with no death line, each a death itself
 	life   map[string][]lifeTurn
 }
 
@@ -37,7 +38,7 @@ func newView(f model.Fight) *fightView {
 	v.clock = cfg.Monotonic(v.events)
 	v.revive = cfg.Revivals(v.events)
 	v.corpse = cfg.CorpseHits(v.events)
-	v.spirit = cfg.SpiritDeaths(f)
+	v.spirit, v.open = cfg.PriestDeaths(f)
 	// Each player's deaths and revivals, indexed once: fightView.alive is
 	// asked per player per raid-wide candidate.
 	v.life = map[string][]lifeTurn{}
@@ -72,8 +73,12 @@ func newView(f model.Fight) *fightView {
 
 // died returns the log line at which death line i is judged: the line itself,
 // or for a priest who became a spirit the hit that killed him. ok is false
-// for the second line of one death (cfg.SpiritDeaths).
+// for the second line of one death (cfg.PriestDeaths) and for every line that
+// is no death.
 func (v *fightView) died(i int) (at int, ok bool) {
+	if !v.events[i].IsDeath() {
+		return i, v.open[i]
+	}
 	if j, late := v.spirit[i]; late {
 		return j, j >= 0
 	}
@@ -85,7 +90,7 @@ func (v *fightView) died(i int) (at int, ok bool) {
 func (v *fightView) deathWindow(id string, from int64, end int) (int, []model.Event) {
 	start := 0
 	for i := end - 1; i >= 0; i-- {
-		if v.events[i].Dst.ID == id && v.events[i].IsDeath() {
+		if v.events[i].Dst.ID == id && (v.events[i].IsDeath() || v.open[i]) {
 			start = i + 1
 			break
 		}

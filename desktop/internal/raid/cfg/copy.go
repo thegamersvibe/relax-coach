@@ -92,6 +92,7 @@ func (c *Config) clone() Config {
 	s.GCDMs = copyPointer(s.GCDMs)
 	s.GCDEnergyMs = copyPointer(s.GCDEnergyMs)
 	s.RoundingStep = copyPointer(s.RoundingStep)
+	s.AddDamageWeight = copyPointer(s.AddDamageWeight)
 	s.Healer.LowHealthFraction = copyPointer(s.Healer.LowHealthFraction)
 	s.Healer.UtilityWeights = maps.Clone(s.Healer.UtilityWeights)
 	s.Healer.UtilityOff = slices.Clone(s.Healer.UtilityOff)

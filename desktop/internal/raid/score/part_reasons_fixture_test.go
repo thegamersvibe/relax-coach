@@ -61,7 +61,7 @@ func mixedNight(t *testing.T) result.Input {
 	return partReasonsNight(t, druidConfig(t, ""), druidFight("DRUID.feral", unclearPull), g)
 }
 
-// The gate-off night files are pinned to scoring config 1.13.0 (main
+// The gate-off night files are pinned to scoring config 1.14.0 (main
 // ddd7f49b had them at 1.10.7): RELAX_WRITE_PART_REASONS_GOLDEN=1 writes them.
 var partReasonsGateOffGoldens = []struct {
 	name  string

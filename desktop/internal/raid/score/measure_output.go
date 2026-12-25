@@ -79,6 +79,22 @@ func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []m
 	return p
 }
 
+// barelyFought: less than 10% of the damage dealers' damage hit the boss or a
+// listed add, both in full (scoring 1.14.0): the question is whether the raid
+// was fighting, not what the damage is worth. Our own comparison would then
+// set a few stray hits against each other and give everyone 0 or 100, so the
+// pull has no Output from it.
+func barelyFought(all map[string]*playerView) bool {
+	useful, total := new(big.Int), new(big.Int)
+	for _, p := range all {
+		if p.role == "dps" {
+			useful.Add(useful, big.NewInt(p.damage)).Add(useful, big.NewInt(p.addDamage))
+			total.Add(total, big.NewInt(p.allDamage))
+		}
+	}
+	return total.Sign() > 0 && useful.Mul(useful, big.NewInt(10)).Cmp(total) < 0
+}
+
 func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs, raid bool, profile string) partResult {
 	if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); ok {
 		return p
@@ -86,7 +102,13 @@ func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths 
 	if v.role == "healer" {
 		return healerOutput(f, v, all, deaths, c, raid)
 	}
+	if f.Boss && barelyFought(all) {
+		counts := map[string]int64{"boss_damage": v.damage}
+		v.addCounts(counts)
+		return withoutPeer(makePart("output", []measure{{"boss_damage", nil}}, c.Scoring.MeasureWeights["output"], counts, c), v, all, raid)
+	}
 	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
+	v.addCounts(counts)
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
 		if p.uncalibrated {
 			return nil
@@ -95,7 +117,7 @@ func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths 
 		// fightMs is positive here because roleRatio only asks players alive
 		// in the pull (p.aliveMs > 0 for peers, v.aliveMs > 0 for the player),
 		// and time alive never exceeds the pull's length.
-		return div(integer(p.damage), integer(p.fightMs))
+		return div(p.worth(), integer(p.fightMs))
 	}, c)
 	p := makePart("output", []measure{{"boss_damage", value}}, c.Scoring.MeasureWeights["output"], counts, c)
 	counts["baseline_players"] = int64(n)

@@ -74,8 +74,8 @@ func roleParamsLog(t *testing.T, talents [][3]int64, subjectSpell, bossSwing, tr
 // The worker's own fights.Params wiring for the raid role rule, one case per
 // field the app also passes: the talent spec lookup (a known retribution spec
 // refuses the share tank although paladins can tank), PrimaryTankSpecs (a
-// protection warrior who is dps on the boss stays tank on trash, where he takes
-// half the melee) and tank_min_melee_damage_share (a warrior taking 100 of 600
+// protection warrior the boss never swings at is a tank there, and on trash,
+// where he takes half the melee) and tank_min_melee_damage_share (a warrior taking 100 of 600
 // boss melee damage, 16.7%, is below the configured 20%).
 func TestEngineRaidRoleParamsWiring(t *testing.T) {
 	c := rules(t)
@@ -86,7 +86,7 @@ func TestEngineRaidRoleParamsWiring(t *testing.T) {
 		spec, boss, trash          string
 	}{
 		{"known non-tank spec in a tank class", tankSpecTalents(t, c, "1100", 2), 19943, 500, 0, "PALADIN.retribution", "dps", "dps"},
-		{"primary tank spec keeps trash tank", tankSpecTalents(t, c, "1117", 2), 20569, 0, 400, "WARRIOR.protection", "dps", "tank"},
+		{"primary tank spec is a tank on boss and trash", tankSpecTalents(t, c, "1117", 2), 20569, 0, 400, "WARRIOR.protection", "tank", "tank"},
 		{"share between 15% and 20%", nil, 20569, 100, 0, "", "dps", "dps"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

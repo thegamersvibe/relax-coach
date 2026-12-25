@@ -23,6 +23,7 @@ type shareCell struct {
 // Made-up shares. The rogue's top tenth is under his middle + 0.05.
 var shareCells = []shareCell{
 	{"activity", "WARRIOR", "WARRIOR.fury", 0.6, 0.7, 15, false},
+	{"activity", "WARRIOR", "WARRIOR.protection", 0.6, 0.7, 15, false},
 	{"activity", "ROGUE", "ROGUE.combat", 0.8, 0.82, 40, false},
 	{"activity", "MAGE", "MAGE.fire", 0.8, 0.9, 40, true},
 	{"activity", "MAGE", "MAGE.frost", 0.8, 0.9, 14, false},
@@ -224,7 +225,7 @@ func TestSpecActivityTanks(t *testing.T) {
 	}
 	cat := shareParts(t, shareFight(true, shareRow{"dps", "DRUID.feral", 54000}), c)[0]
 	wantSpec(t, cat, 700, 9, 10, 960000, 30)
-	pair := shareParts(t, shareFight(false, bear, shareRow{"tank", "WARRIOR.fury", 36000}), c)
+	pair := shareParts(t, shareFight(false, bear, shareRow{"tank", "WARRIOR.protection", 36000}), c)
 	wantSpec(t, pair[0], 700, 1, 2, 600000, 30)
 }
 
@@ -259,7 +260,7 @@ func TestSpecActivityWipe(t *testing.T) {
 	wantToday(t, mixed[2], shareParts(t, f, plain)[2])
 	wantSpec(t, mixed[1], 655, 31, 50, 658750, 40)
 	// Another role is nobody's peer.
-	other := shareParts(t, shareFight(false, warrior, rogue, shareRow{"tank", "MAGE.fire", 43200}), c)
+	other := shareParts(t, shareFight(false, warrior, rogue, shareRow{"tank", "WARRIOR.protection", 43200}), c)
 	wantSpec(t, other[1], 655, 31, 50, 658750, 40)
 	// Nobody active: no level to take out, and no division by zero.
 	f = shareFight(false, warrior, rogue)

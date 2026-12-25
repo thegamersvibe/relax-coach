@@ -425,6 +425,10 @@ func (c *Config) validateEncounters() error {
 	if c.Encounters.DefaultTargetRule != "boss_only" {
 		return fmt.Errorf("encounters-enabled.json: default_target_rule must be boss_only")
 	}
+	weight := c.Scoring.AddDamageWeight
+	if weight != nil && (*weight <= 0 || *weight > 1) {
+		return fmt.Errorf("scoring.json: add_damage_weight: must be above 0 and at most 1")
+	}
 	ids := map[int64]bool{}
 	for i, e := range c.Encounters.Encounters {
 		path := fmt.Sprintf("encounters-enabled.json: encounters[%d].", i)
@@ -453,6 +457,9 @@ func (c *Config) validateEncounters() error {
 			}
 			if (t.Mode == "boss_and_units" && len(t.Units) == 0) || (t.Mode == "boss_only" && len(t.Units) != 0) {
 				return fmt.Errorf("%starget_rule.units: inconsistent with mode", path)
+			}
+			if len(t.Units) != 0 && weight == nil {
+				return fmt.Errorf("scoring.json: add_damage_weight: required, because encounter %d (%s) lists units in target_rule", e.ID, e.Name)
 			}
 		}
 		mechanics := map[string]bool{}

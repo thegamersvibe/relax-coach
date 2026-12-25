@@ -67,6 +67,9 @@ func standing(f model.Fight, v *playerView, c cfg.Config, warcraftLogs bool) (sp
 	if profile == "DRUID.feral" && v.role == "tank" {
 		profile = "DRUID.bear"
 	}
+	if noTankNumber(v, profile, c) {
+		return specStanding{}, false
+	}
 	cell, _, ok := c.ForeverCell(f.EncounterID, profile, metric)
 	if !ok || cell.P90 == nil || !warcraftLogs && c.ForeverSource(cell.BossID) == cfg.ForeverSourceWarcraftLogs {
 		return specStanding{}, false

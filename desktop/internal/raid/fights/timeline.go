@@ -53,6 +53,17 @@ func makeDetail(f model.Fight, p Params) Detail {
 	runs := newHoldRuns()
 	marked := newTankMarks(f, p)
 	d.addMelee = map[string]int64{}
+	d.setUp, d.addSwings = setUpTanks(f, p), map[string]int64{}
+	primary := map[string]bool{} // tank talents need no stance for tank work
+	for id := range d.setUp {
+		primary[id] = p.SpecFor != nil && slices.Contains(p.PrimaryTankSpecs, p.SpecFor(f, id))
+	}
+	// mobOnFriend: a hostile creature nobody owns acting on our side.
+	mobOnFriend := func(e model.Event, dst string) bool {
+		return (d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&
+			creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
+			f.Owners[e.Src.ID] == "" && !unowned[e.Src.ID]
+	}
 	var casts []model.Event
 	copies := model.AbsorbedSwingCopies(f.Events, nil)
 	for i, e := range f.Events {
@@ -104,19 +115,18 @@ func makeDetail(f model.Fight, p Params) Detail {
 			// All friendly recipients contribute to the denominator, including
 			// pets/guardians. Only the player's own damage enters their numerator.
 			// A source the run identifies as an unowned pet/guardian is no mob.
-			eligible := e.Stream == model.SwingLanded && (d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&
-				creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
-				f.Owners[e.Src.ID] == "" && !unowned[e.Src.ID]
+			eligible := e.Stream == model.SwingLanded && mobOnFriend(e, dst)
 			if eligible && (!f.Boss || boss[e.Src.ID] || meleeUnit[e.Src.ID]) {
 				total += amount
 				melee[e.Dst.ID] += amount
 			}
 			// Add melee (1.9.11 R2): the same eligible hostile melee from a
-			// non-boss unit on a boss pull. Only hits taken under a tank
-			// marker are tank work; the denominator is all of it.
-			if eligible && f.Boss && !boss[e.Src.ID] {
+			// unit that is no boss or melee unit on a boss pull. Only hits
+			// taken under a tank marker are tank work; the denominator is
+			// all of it.
+			if eligible && f.Boss && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] {
 				d.addTotal += amount
-				if marked.at(e.Dst.ID, e.TimeMs) {
+				if primary[e.Dst.ID] || marked.at(e.Dst.ID, e.TimeMs) {
 					d.addMelee[e.Dst.ID] += amount
 				}
 			}
@@ -140,6 +150,15 @@ func makeDetail(f model.Fight, p Params) Detail {
 			continue
 		}
 		runs.add(e)
+		// Add swings (scoring 1.14.0): a tank who blocks or dodges loses little
+		// health, so his share of the adds is counted in swings too.
+		swing := e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.Sub == model.SubSwingMissed
+		if f.Boss && swing && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] && mobOnFriend(e, dst) {
+			d.addSwingTotal++
+			if _, ok := d.setUp[e.Dst.ID]; ok {
+				d.addSwings[e.Dst.ID]++
+			}
+		}
 		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || meleeUnit[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {
 			swingTotal++
 			swings[e.Dst.ID]++

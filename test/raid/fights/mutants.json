@@ -2157,6 +2157,69 @@
     "rule": "1.13.0: a return by a pull drops the outside list"
   },
   {
+    "file": "desktop/internal/raid/fights/off_tank.go",
+    "old": "const setUpPercent = 80",
+    "new": "const setUpPercent = 81",
+    "killed_by": "TestSetUpTankStanceShare",
+    "rule": "1.14.0: 80% of the pull is enough"
+  },
+  {
+    "file": "desktop/internal/raid/fights/off_tank.go",
+    "old": "const setUpPercent = 80",
+    "new": "const setUpPercent = 79",
+    "killed_by": "TestSetUpTankStanceShare",
+    "rule": "1.14.0: less than 80% is not enough"
+  },
+  {
+    "file": "desktop/internal/raid/fights/off_tank.go",
+    "old": "\t\tif e.IsDeath() && e.Dst.ID == id && e.TimeMs >= f.StartMs {\n\t\t\tend = e.TimeMs",
+    "new": "\t\tif false {\n\t\t\tend = e.TimeMs",
+    "killed_by": "TestSetUpTankStanceShare",
+    "rule": "1.14.0: the pull ends for him at his first death"
+  },
+  {
+    "file": "desktop/internal/raid/fights/off_tank.go",
+    "old": "\t\tif f.Roles[id] == \"dps\" {\n\t\t\tf.Roles[id] = \"tank\"",
+    "new": "\t\tif true {\n\t\t\tf.Roles[id] = \"tank\"",
+    "killed_by": "TestSetUpHealerStaysHealer",
+    "rule": "1.14.0: a healer never becomes a tank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/off_tank.go",
+    "old": "if !slices.Contains(p.TankCapableSpecs, spec) { // unknown",
+    "new": "if spec != \"\" && !slices.Contains(p.TankCapableSpecs, spec) { // unknown",
+    "killed_by": "TestSetUpTankHoldsNoBoss",
+    "rule": "1.14.0: unknown talents stay on the older rules"
+  },
+  {
+    "file": "desktop/internal/raid/fights/off_tank.go",
+    "old": "if d.setUp[id] && d.addSwingTotal > 0 &&",
+    "new": "if false && d.addSwingTotal > 0 &&",
+    "killed_by": "TestSetUpTankAddShareBySwings",
+    "rule": "1.14.0: the add share is counted in swings too"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if eligible && f.Boss && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] {",
+    "new": "if eligible && f.Boss && !boss[e.Src.ID] {",
+    "killed_by": "TestMeleeUnitIsNoAdd",
+    "rule": "1.14.0: a melee unit is no add, by health lost"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && swing && !boss[e.Src.ID] && !meleeUnit[e.Src.ID] && mobOnFriend(e, dst) {",
+    "new": "if f.Boss && swing && !boss[e.Src.ID] && mobOnFriend(e, dst) {",
+    "killed_by": "TestMeleeUnitIsNoAdd",
+    "rule": "1.14.0: a melee unit is no add, by swings"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "slices.Contains(adds, id) || ",
+    "new": "slices.Contains(adds[:0], id) || ",
+    "killed_by": "TestListedAddIsNeverTheBoss",
+    "rule": "1.14.0: a listed add is never the boss unit"
+  },
+  {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "{ return l.given })\n",
     "new": "{ return l.given && false })\n",

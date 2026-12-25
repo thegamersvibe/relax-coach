@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -41,6 +42,9 @@ func TestA1NonMechanicFightIsByteIdentical(t *testing.T) {
 		log := a1NeutralLog(t, id)
 		b := a1Night(t, log, *before)
 		a := a1Night(t, log, after)
+		if id == 3342 || id == 3349 || id == 3490 {
+			a = a1DropAdds(t, a)
+		}
 		if !bytes.Equal(a1Mask(t, a, true), a1Mask(t, b, false)) {
 			t.Errorf("encounter %d: night file differs once the encounter is enabled", id)
 		}
@@ -159,6 +163,54 @@ func a1Night(t *testing.T, log []byte, c cfg.Config) []byte {
 		t.Fatalf("pages=%d err=%v", len(ns), err)
 	}
 	return ns[0].NightFile.Bytes
+}
+
+// a1DropAdds takes out what a list of adds writes on a pull where nobody hit
+// one (scoring 1.14.0): three fixed counts per Output and one card line. Each
+// must be there with exactly that value.
+func a1DropAdds(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var doc map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for name, p := range doc["players"].(map[string]any) {
+		for _, fight := range p.(map[string]any)["fights"].(map[string]any) {
+			counts, ok := a1Path(fight, "parts", "output", "evidence", "counts").(map[string]any)
+			if !ok || counts["boss_damage"] == nil {
+				continue
+			}
+			for k, want := range map[string]string{"add_damage": "0", "add_weight_num": "1", "add_weight_den": "2"} {
+				if v, ok := counts[k].(json.Number); !ok || v.String() != want {
+					t.Fatalf("%s: %s = %v, want %s", name, k, counts[k], want)
+				}
+				delete(counts, k)
+			}
+			explain := p.(map[string]any)["explain"].(map[string]any)
+			var kept []any
+			for _, l := range explain["why"].([]any) {
+				if !strings.Contains(l.(string), " damage to the boss and none to adds that had to die. ") {
+					kept = append(kept, l)
+				}
+			}
+			if len(kept) != len(explain["why"].([]any))-1 {
+				t.Fatalf("%s: want one adds line in %v", name, explain["why"])
+			}
+			explain["why"] = kept
+			seen++
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no Output with a list")
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // a1Mask blanks configVersion and contentHash and, when enabled is true,

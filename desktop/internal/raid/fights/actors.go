@@ -435,9 +435,16 @@ func selectBossUnits(f *model.Fight, p Params) {
 			hp[e.InfoUnit] = e.HPMax.V
 		}
 	}
+	// Nobody may have hit the boss. A listed add would then be picked as the
+	// boss and its damage count in full (scoring 1.14.0): such a pull has no
+	// boss unit.
+	var adds []string
+	if p.ListedAdds != nil {
+		adds = listedUnits(f, p.ListedAdds(f.EncounterID))
+	}
 	best := ""
 	for id, a := range selectorActors(f.Events) {
-		if !candidates[id] || slices.Contains(f.MeleeUnits, id) || !encounterUnit(f, a, false) {
+		if !candidates[id] || slices.Contains(adds, id) || slices.Contains(f.MeleeUnits, id) || !encounterUnit(f, a, false) {
 			continue
 		}
 		if hp[id] > 0 && (best == "" || hp[id] > hp[best] || hp[id] == hp[best] && id < best) {

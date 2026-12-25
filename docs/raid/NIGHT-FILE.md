@@ -184,7 +184,8 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 - **Lone tank (night level, raids only).** A player whose night role is tank
   is a lone tank when no OTHER player held a boss on the night, that is, held
   the tank role in one of the night's boss fights, acted in it and was alive
-  in it, whatever that other player's night role (scoring 1.9.0). Trash pulls
+  in it, whatever that other player's night role (scoring 1.9.0). A pull on
+  which he tanked the adds does not make him one (scoring 1.14.0). Trash pulls
   never count. A lone tank is unranked with `no second tank to compare with`,
   even above the coverage threshold, unless one of his tank rows had its
   output scored against an outside baseline cell (scoring 1.10.4 and later;
@@ -515,7 +516,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `specId` | string or null | yes | `<CLASS>.<spec>` for this fight: the class token as the game gives it, a dot, and the spec id from the spec list, e.g. `PALADIN.holy`. The 28 entries of the spec list are 28 distinct pairs (only 25 spec words are distinct: `protection`, `holy` and `restoration` occur under two classes). The same string names the profile file, `rules/raid/specs/PALADIN.holy.json`. `null` when the spec is unknown. |
-| `role` | string or null | yes | `tank`, `healer` or `dps` in this fight. |
+| `role` | string or null | yes | `tank`, `healer` or `dps` in this fight. Since scoring 1.14.0 a player set up as a tank is `tank` on a raid boss pull whatever he held (`rules/raid/README.md`); with the off-tank flag he tanked the adds, and that pull counts once in the night. |
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |
 | `flags` | array of flag | yes | Flags for this fight. |
@@ -572,7 +573,11 @@ to binary-float subtraction for compatibility.
 
 Only same-role-in-this-fight baselines are available, never spec or history.
 Output and activity need at least two eligible role peers and a positive
-baseline. Two peers give a provisional part; one gives no relative measure.
+baseline. On a boss pull where less than 10% of the damage dealers' damage hit
+the boss or a listed add (in full), nobody has an Output from this comparison
+(scoring 1.14.0); hostile `Creature-` and `Vehicle-` units both count in the
+total. A tank without tank talents has no public number and is
+compared with our other tanks. Two peers give a provisional part; one gives no relative measure.
 On a raid pull where the player is alive and no other player of his role is
 alive and observed (scoring 1.9.0), an unmeasured output or activity part is
 not applicable: it carries the evidence count `no_role_peer` = 1 and leaves
@@ -615,7 +620,8 @@ R6/R7 exchange model cause and owner constants, not file-format cause keys.
 A roster entry with only incoming damage/healing/health evidence and no owned
 source or caster action is unmeasured: no Output/Activity, no peer-baseline
 membership and no rank. An observed failed action can still be a genuine zero.
-DPS and tanks compare effective boss damage per millisecond of the whole pull
+DPS and tanks compare effective boss damage, plus since scoring 1.14.0 damage to
+the encounter's listed adds at their weight, per millisecond of the whole pull
 (scoring 1.8.0; before it, per millisecond alive) to the role median (all
 hostile, unowned creatures for trash). Time dead counts as zero, also between a
 death and a battle resurrection. Only landed swing amounts
@@ -768,9 +774,10 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 | `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: the slots that `enchants.json` requires an enchant on, how many are empty or have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty required slot counts as missing. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
 | `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
 | `boss_damage`, `alive_ms`, `fight_ms` | Effective boss damage (hostile creature damage in trash), time alive, and the pull's scored duration in milliseconds (`fight_ms`, scoring 1.8.0). From 1.8.0 divide `boss_damage` by `fight_ms` for the exact output rate (before it, by `alive_ms`). `fight_ms` first appears in 1.8.0 night files; whole-pull scoring and the 1.8.0 configVersion land together, so no 1.7.1 night carries `fight_ms`. |
+| `add_damage`, `add_weight_num`, `add_weight_den` | Scoring 1.14.0, Output compared with our own raid on a boss with an add list: damage to listed adds in full (0 is written too; `boss_damage` holds the boss alone), and the weight it counts at as a fraction (1 and 2). The exact output rate is (`boss_damage` + `add_damage` × num / den) / `fight_ms`. Absent without a list and against a public number. |
 | `active_ms` | Union duration, clipped to alive intervals; from scoring 1.8.0 divide by `fight_ms` for the active share (before it, by `alive_ms`). |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |
-| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond of the pull (scoring 1.8.0; before it, per millisecond alive). May be recorded even when insufficient peers prevent measurement. |
+| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond of the pull (scoring 1.8.0; before it, per millisecond alive). Where `add_damage` is written it includes listed adds at their weight. May be recorded even when insufficient peers prevent measurement. |
 | `baseline_active_num`, `baseline_active_den` | Exact reduced fraction for the role-median active share. |
 | `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. From scoring 1.7.0 only rows up to the end of combat count (the fight's `ENCOUNTER_END` line, else its own end); the tail after it counts nothing. |
 | `compared_absorbs_excluded` | External foreverlogs healer comparison only, and only once the absorb release switch (`score.AbsorbsReaderReady`) is on; absent before that: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |
@@ -937,7 +944,10 @@ R8/result rendering and officer override/tagging remain separate lanes.
 
 The default wipe call is the first observed moment the configured dead share
 is reached, or all members of a nonempty tank/healer role are dead when that
-role toggle is enabled. Deaths strictly later than the call have no owner;
+role toggle is enabled. A priest counts as dead here at his death line, not at
+the hit that killed him: his spirit still heals, so the raid has not lost him
+yet. His death itself is listed at the hit (scoring 1.14.0), once: a further hit
+on him while he is dead adds none. Deaths strictly later than the call have no owner;
 deaths at the call time are still reviewed normally. Resurrections before
 that first moment affect the count; they do not retract an established call.
 A summary is returned only for a boss with explicit failure (`Success = 0`),

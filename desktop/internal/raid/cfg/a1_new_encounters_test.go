@@ -43,7 +43,7 @@ func TestA1NewEncountersLoadAndValidate(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: encounter %d not enabled", dir, want.id)
 			}
-			if e.Name != want.name || len(e.BossUnits) != 0 || len(e.MeleeUnits) != 0 || e.TargetRule != nil ||
+			if e.Name != want.name || len(e.BossUnits) != 0 || len(e.MeleeUnits) != 0 || (e.TargetRule != nil) != (want.id == 3342 || want.id == 3349 || want.id == 3490) ||
 				e.ThreatResetMs != nil || len(e.ThreatResetSpellIDs) != 0 || strings.TrimSpace(e.Source) == "" {
 				t.Errorf("%s: encounter %d shape: %+v", dir, want.id, e)
 			}
