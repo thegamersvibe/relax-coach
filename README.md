@@ -10,15 +10,15 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 ## Download
 
-**[Download release v2.0.0](https://github.com/thegamersvibe/relax-coach/releases/tag/v2.0.0)**:
+**[Download release v2.1.0](https://github.com/thegamersvibe/relax-coach/releases/tag/v2.1.0)**:
 
-- `RelaxCoach-RaidBundle-2.0.0.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.6), Journey guide content **4.00.14**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
+- `RelaxCoach-RaidBundle-2.1.0.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.6), Journey guide content **4.00.14**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
 - `RelaxCoach.exe` — app-only download, for updating the application separately.
 - `SHA256SUMS.txt` — checksums for these release assets.
 
 **On app 1.9.0?** Use **Check App Update → Update App**; only the executable is updated by 1.9.0. The new app restores verified quarantined files at startup. Close WoW and restart the app if saved settings are deferred, then use **Updates → Check → Update** for the current bundle.
 
-**On app 1.9.20, 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
+**On app 2.0.0, 1.9.20, 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
 
 **On app 1.7.x?** Run **Check App Update → Update App** first, then **Updates → Check → Update** (or use **Updates → Update everything**). Apps before 1.8.0 do not know the new Relax Raid folder: they report this release as app-only and do not install it until the app has updated itself. After the addon update, exit WoW completely and start it again, because Relax Raid is a new addon folder.
 
@@ -28,7 +28,26 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 **On app 1.4.x?** Use **Check App Update → Update App** first, then close WoW and use **Check for updates → Update Addon**. Apps before 1.5.0 cannot install the bundle (from 1.5.0) and report it as an app-only release until the app is updated. App 1.4.0 needs one manual EXE replacement with Relax Coach closed before it can update itself.
 
-There is deliberately no Coach-only `RelaxCoach-2.0.0.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+There is deliberately no Coach-only `RelaxCoach-2.1.0.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+
+## What's new in v2.1.0
+
+- **Raid scoring is now 1.14.0. Tanks are compared with tanks.** If you are set up as a tank, with tank talents or, for a class that can tank, in a tank stance or bear form for most of the pull, you count as a tank on every raid boss pull, also when you only hold adds. On a pull where you tanked the adds you get no Output and no Activity. When tank is your role for the night, your trash counts as tank too.
+- **Adds that have to die count half.** On nine bosses, damage to certain adds now counts half as much as boss damage in Output, when you are compared with your own raid. The bosses are Bandalar, Old Gloomlurker, Elder Minderel, Council of Thorns, Nythus the Dreambound, The Wild King, Well of Sorrow, Elder Tangleclaw and Sonya Darkhallow. Comparisons with public numbers don't change. Where adds count, a line on your raid card says how much of your damage went to the boss and to the adds.
+- **Council of Thorns has an Output for the first time,** over its four bosses and their Treants. On any boss pull where almost none of the damage hit the boss or a listed add, our own comparison gives damage dealers and tanks no Output.
+- **A flask between two raids counts.** A flask, elixir or food you use on yourself after one raid and before the next, in the same combat log, now counts at the second raid. Before, it was lost when the first raid ended. A buff another player gave you in between still doesn't count.
+- **Priests and healers.** A priest with Spirit of Redemption now dies at the hit that kills him in every part of the score, and the spirit's mana and health no longer count as his. A healer who dies twice in one pull no longer gains Activity from the second death in the raids we checked.
+- **"Next raid: fix this" names what cost you most.** The app scores your night again without each mistake and puts the most expensive one first. The number in brackets is how much higher your night score would be without it. If the mistake led to a death, the number counts the hit, not the death. Several small mistakes that only matter together are named together. The healers' mana line works the same way. A third wipe on a farm boss no longer hides advice.
+- **The app knows 41 raids and dungeons.** Before it was three. They get their name in the night list. A listed dungeon is always read as a dungeon, also with ten players, and a listed raid visited with five players or fewer is no raid night. If a log has no zone line for a raid, a pull on another map now starts a new night, so an unusual log can split differently than before.
+- **Part weights and penalties did not change.** Nights already saved on this PC keep their score until the combat log is scored again.
+- **Coach names the better reputation reward.** If Coach can't read your standing with a faction, it still suggests the item you can surely get, and a line below names the faction reward that scores higher and the standing it asks for.
+- **Coach warns about gear in your bags that needs a profession.** If it can't read your rank, it says for example "needs Engineering 75 to wear it; check your rank", and puts the item below all other gear advice. The app shows the same note.
+- **No second copy of a ring or trinket.** If the better ring or trinket is already in your bags, Coach no longer sends you to get another one for the second slot.
+- **`/relax export` waits for a slow bank.** An account bank that shows up a moment after the bank opens is now read, and a late bank tab gets more time.
+- **Saving the link to the guild site is steadier on Windows.** When another program blocks the file for a moment, the app tries again instead of failing at once.
+- **Update from 2.0.0, 1.9.20, 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **2.1.0**. Relax Raid (`0.3.6`), Relax Journey (`4.00.04`), guide content (`4.00.14`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **The Coach parts new in 2.1.0 have not been tried in the game yet.** The new raid scoring was checked on four of our raid nights. What was tried in the game for 2.0.0, and what was not, stands in the v2.0.0 notes. Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v2.0.0
 
@@ -609,10 +628,10 @@ logs are never changed or deleted. Settings can disable uploads. See the
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 - Optional installed providers: GearQuest Forever for comparable item scores, ForeverDungeonJournal for dungeon information. Unknown or incomparable gear is shown as unscored, not assigned an invented score.
-- Included Journey code: `4.00.04`; Relax package/Coach version: `2.0.0`; guide-content version: `4.00.14`. The original signed catalog and guide bytes are retained. No guide in 4.00.14 has a validity date. Journey still checks dates when a guide has one.
+- Included Journey code: `4.00.04`; Relax package/Coach version: `2.1.0`; guide-content version: `4.00.14`. The original signed catalog and guide bytes are retained. No guide in 4.00.14 has a validity date. Journey still checks dates when a guide has one.
 - This is not a claim of complete coverage for every custom Forever class/spec/item or every leveling route. Some route entries are stubs.
-- The 2.0.0 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior remains untested. In game, `/relax export` was tried on one character before 1.9.20, and some of the Coach parts new in 2.0.0 on one level 60 Protection Warrior. The v2.0.0 notes above say what was checked and what was not.
-- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 2.0.0. If the window is blank, close and reopen it and report the issue.
+- The 2.1.0 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior remains untested. In game, `/relax export` was tried on one character before 1.9.20, and some of the Coach parts new in 2.0.0 on one level 60 Protection Warrior. The v2.0.0 notes above say what was checked and what was not. The Coach parts new in 2.1.0 have not been tried in the game.
+- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 2.1.0. If the window is blank, close and reopen it and report the issue.
 
 ## Privacy and credits
 
