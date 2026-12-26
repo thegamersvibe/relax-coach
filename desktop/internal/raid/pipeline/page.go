@@ -279,7 +279,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		if err := score.Validate(prep.Scores); err != nil {
 			return Page{}, err
 		}
-		b.explain, b.breakdowns, err = NightExplanations(run, prep.Scores, p.Deaths, b.avoid, b.night.Dropped(), c, result.BreakdownReady)
+		b.explain, b.breakdowns, err = NightExplanations(run, prep.Scores, p.Deaths, b.avoid, b.night.Dropped(), c, result.BreakdownReady, b.night.Cost)
 		if err != nil {
 			return Page{}, err
 		}
@@ -392,7 +392,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: playerAvoid.Player[a.ID], AvoidRoles: playerAvoid.Roles, DamageTaken: playerAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})
+			row.Why, row.Next = raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: playerAvoid.Player[a.ID], AvoidRoles: playerAvoid.Roles, Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped, Cost: func(m score.Mistake) model.Opt { return b.night.Cost(a.ID, m) }})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)

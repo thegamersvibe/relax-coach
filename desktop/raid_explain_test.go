@@ -78,7 +78,7 @@ func TestRaidExplainStringsDropInvisibleCharacters(t *testing.T) {
 	}
 	p.Summary = &pipeline.RaidSummaryView{WipeCauses: []string{"Wipe 1 · Training Colossus · 1:00: first death P\u202e1 at 0:30"}, Avoidable: []string{"Boiling\u200b Water: 2 hits, 4000 damage"}}
 	p.Ranked[0].Why = []string{"Wipes: 1 of 2 counted boss fights were wipes (1 at 1 of a kill\u2066; before the coverage factor)"}
-	p.Ranked[0].Next = []string{"Move out of Boiling\u200f Water: 2 hits (a cause of the −3.0 points on Mechanics)"}
+	p.Ranked[0].Next = []string{"Move out of Boiling\u200f Water: 2 hits (−3.0 points)"}
 	html, err := renderRaidBody(p)
 	if err != nil {
 		t.Fatal(err)

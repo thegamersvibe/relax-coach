@@ -45,10 +45,9 @@ func twoPullGharalis(t *testing.T, c cfg.Config, spitDamage int) ExplainInput {
 }
 
 // baseTwoPullNext is the probe's Next-raid advice on the release base
-// (b7db30cd), built-in rules, byte for byte apart from the figure: the fix
-// comes from the pull that lost avoidable points. The figure is the applied
-// loss since COMPILED D27 (the base's nominal −3.3).
-var baseTwoPullNext = []string{"Move out of Boiling Water: 2 hits (−1.3 points on Mechanics)"}
+// (b7db30cd), built-in rules, apart from the figure, which is the stated
+// price (dpsInput): the fix comes from the pull that lost avoidable points.
+var baseTwoPullNext = []string{"Move out of Boiling Water: 2 hits (−4.0 points)"}
 
 // baseTwoPullMechanics is the probe's Mechanics Why line on the release base,
 // with D27's applied figure: the factual tally counts every measured pull's hits.
@@ -148,6 +147,7 @@ func TestExplainAvoidableLosslessSplashNeverDrives(t *testing.T) {
 	section := weightSection(listedWater, "0.5")
 	for name, c := range map[string]cfg.Config{"built in": retiredConfig(t), "officer": gharalisHosted(t, section, spitOnWater)} {
 		in := twoPullGharalis(t, c, 60)
+		in.Cost = prices{spell: map[int64]int64{water: 40, retiredSpit: 40}, splash: 60}.cost // dearer, so only the pull rule keeps it out
 		in.Night.Fights[0].Parts[2].Evidence.Counts["carrier_splash_hits"] = 3
 		in.Night.Fights[0].Parts[2].Evidence.Counts["carrier_aura_1298627_hits"] = 3
 		_, next := explainShown(in)

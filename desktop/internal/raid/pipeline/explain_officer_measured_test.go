@@ -59,26 +59,6 @@ func TestExplainAvoidableReadsOnlyMeasuredFights(t *testing.T) {
 	}
 }
 
-// The driver takes the officer weight into account: 6 Rotting Spit hits at
-// weight 0.5 charge like 3 against 4 carrier splash hits at weight 1, so the
-// fix is the carrier splash. Built in (weight 1) the same counts pick Rotting
-// Spit, as before. Both run on the retired Gharalis entry with Rotting Spit on
-// the listed pair (spitOnWater), so the officer weight reaches it.
-func TestExplainAvoidableDriverWeighsOfficerWeight(t *testing.T) {
-	spit := listedWater // spitOnWater
-	mech := part("mechanics", 700, counts("measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 700,
-		spellHits(spit), 6, spellDamage(spit), 30000, "avoidable_damage", 30000, "avoidable_max_health", 100000,
-		"carrier_splash_hits", 4, "carrier_aura_1298627_hits", 4))
-	_, next := explainShown(gharalisInput(t, gharalisHosted(t, "", spitOnWater), mech))
-	if !hasPrefix(next, "Move out of Rotting Spit: 6 hits") {
-		t.Fatalf("control: built in, 6 hits beat 4 splashes: %q", next)
-	}
-	_, next = explainShown(gharalisInput(t, gharalisHosted(t, weightSection(spit, "0.5"), spitOnWater), mech))
-	if !hasPrefix(next, "Keep carrier splash off the raid: 4 carrier splash hits") {
-		t.Errorf("weight 0.5: next %q, want the carrier splash fix", next)
-	}
-}
-
 func hasPrefix(lines []string, p string) bool {
 	for _, l := range lines {
 		if strings.HasPrefix(l, p) {

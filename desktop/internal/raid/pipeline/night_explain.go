@@ -19,7 +19,8 @@ import (
 
 // NightExplanations projects the scored evidence, never re-scores it. Both
 // producers call this while the live death rows and avoidable tallies exist.
-func NightExplanations(run fights.Run, scores []model.NightScore, deaths []DeathView, avoid AvoidTally, dropped []model.DroppedPull, c cfg.Config, includeBreakdown bool) (map[string]result.Explanation, map[string]result.Breakdown, error) {
+// cost is the scorer's own answer (score.Night.Cost) after its Result.
+func NightExplanations(run fights.Run, scores []model.NightScore, deaths []DeathView, avoid AvoidTally, dropped []model.DroppedPull, c cfg.Config, includeBreakdown bool, cost func(string, score.Mistake) model.Opt) (map[string]result.Explanation, map[string]result.Breakdown, error) {
 	if run.Kind != model.RunRaid {
 		return nil, nil, nil
 	}
@@ -57,7 +58,7 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 				mine = append(mine, d)
 			}
 		}
-		why, next := raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: counted.Player[a.ID], AvoidRoles: counted.Roles, DamageTaken: counted.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: counted.Swings, dropped: dropped})
+		why, next := raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: counted.Player[a.ID], AvoidRoles: counted.Roles, Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: counted.Swings, dropped: dropped, Cost: func(m score.Mistake) model.Opt { return cost(a.ID, m) }})
 		if len(why)+len(next) > 0 {
 			out[a.ID] = result.Explanation{Why: why, Next: next}
 		}
@@ -386,7 +387,7 @@ func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) 
 	return best
 }
 
-var nextGap = regexp.MustCompile(`−([0-9]+(?:\.[0-9]+)?) points on `)
+var nextGap = regexp.MustCompile(`−([0-9]+(?:\.[0-9]+)?) points\)$`)
 
 // insertByGap puts line before the first action whose stated loss is smaller
 // than gap. An action without a stated loss keeps its place.

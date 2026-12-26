@@ -373,6 +373,7 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 	}
 	measureWeights := enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) })
 	built := makePartExact("utility", measures, measureWeights, maps.Clone(base.Evidence.Counts), c)
+	choice := &utilityChoice{base: base, built: built}
 	if counts["dispel_forgiven_hundredths"] > 0 {
 		// A helper may be the only evidence of an aura's type, or push
 		// exposure over the minimum. Don't let that new information eat
@@ -383,20 +384,12 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 		if r := dispelMeasure(f, roleDispelEvents(f, c), f.StartMs+duration(f).V, v, all, c, evidence, true); r != nil {
 			alt = append(alt, measure{"dispels", r})
 		}
-		prior := makePartExact("utility", alt, measureWeights, evidence, c)
-		if prior.Tenths.Present {
-			with := keepUtility(slices.Clone(parts), i, prior, weights, c)
-			now := keepUtility(parts, i, built, weights, c)
-			x, _, _ := combine(with, weights, c)
-			y, _, _ := combine(now, weights, c)
-			if x.V > y.V {
-				with[i].Evidence.Counts["dispel_healer_proof"] = 1
-				return with
-			}
-			return now
+		evidence["dispel_healer_proof"] = 1 // seen only when this one is kept
+		if prior := makePartExact("utility", alt, measureWeights, evidence, c); prior.Tenths.Present {
+			choice.prior = &prior
 		}
 	}
-	return keepUtility(parts, i, built, weights, c)
+	return choice.apply(parts, i, weights, c)
 }
 
 func keepUtility(parts []partResult, i int, built partResult, weights map[string]float64, c cfg.Config) []partResult {

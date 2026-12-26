@@ -23,7 +23,7 @@ func TestRogueCarrierSplashIsARankedFix(t *testing.T) {
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "19 carrier splash hits") {
 		t.Fatalf("mechanics line %q", l)
 	}
-	want := regexp.MustCompile(`^Keep carrier splash off the raid: 19 carrier splash hits \(−\d+\.\d points on Mechanics\)$`)
+	want := regexp.MustCompile(`^Keep carrier splash off the raid: 19 carrier splash hits \(−\d+\.\d points\)$`)
 	if len(next) == 0 || !want.MatchString(next[0]) {
 		t.Fatalf("next %q, want the carrier splash fix first", next)
 	}
@@ -58,7 +58,6 @@ func TestRogueTankExemptHitsNeverOnTankLine(t *testing.T) {
 	in.Deaths = nil
 	in.Avoidable = tally.Player["t"]
 	in.AvoidRoles = tally.Roles
-	in.DamageTaken = 20000
 	why, next := explainShown(in)
 	for _, l := range append(why, next...) {
 		if strings.Contains(l, "Wild Slash") {
