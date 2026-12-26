@@ -86,7 +86,7 @@ func Review(f model.Fight, runEndMs int64, config cfg.Config) ([]model.Death, []
 	excluded := 0
 	for i, e := range v.events {
 		p, ok := v.players[e.Dst.ID]
-		if !e.IsDeath() || !ok {
+		if !ok {
 			continue
 		}
 		if i, ok = v.died(i); !ok {

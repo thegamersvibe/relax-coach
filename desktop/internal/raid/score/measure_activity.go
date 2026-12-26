@@ -175,10 +175,10 @@ func activity(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Co
 	p := activityAgainst(f, v, all, c, warcraftLogs, raid)
 	// A healer's own death may not ease his comparison with our other healers
 	// (scoring 1.12.0): without him they have one patient less, so their need
-	// shrinks or falls short. The lower score of the two comparisons stands.
-	if others := asIfHeLived(f, v, all, c); others != nil {
+	// shrinks or falls short. The lowest score of these comparisons stands.
+	for _, others := range asIfHeLived(f, v, all, c) {
 		if q := activityAgainst(f, v, others, c, warcraftLogs, raid); q.Tenths.Present && (!p.Tenths.Present || div(q.weighted, q.measured).Cmp(div(p.weighted, p.measured)) < 0) {
-			return q
+			p = q
 		}
 	}
 	return p

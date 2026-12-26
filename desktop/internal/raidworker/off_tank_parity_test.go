@@ -102,8 +102,8 @@ func TestWorkerParity_OffTank(t *testing.T) {
 	if err := json.Unmarshal(appNight(t, raw, c), &app); err != nil {
 		t.Fatal(err)
 	}
-	// Guard the fixture: P is dps with no output on the pull (an off-tank),
-	// D is dps with output.
+	// Guard the fixture: P, in stance all pull, is a tank who held only
+	// adds and has no output; D is dps with output.
 	output := func(name string) (string, any) {
 		pl, _ := worker["players"].(map[string]any)[name].(map[string]any)
 		for _, f := range pl["fights"].(map[string]any) {
@@ -113,8 +113,8 @@ func TestWorkerParity_OffTank(t *testing.T) {
 		t.Fatalf("no fight row for %s", name)
 		return "", nil
 	}
-	if role, out := output("OffparityP-TestRealm"); role != "dps" || out != nil {
-		t.Fatalf("P role=%q output=%v, want an off-tank dps row without output", role, out)
+	if role, out := output("OffparityP-TestRealm"); role != "tank" || out != nil {
+		t.Fatalf("P role=%q output=%v, want an add tank's row without output", role, out)
 	}
 	if role, out := output("OffparityD-TestRealm"); role != "dps" || out == nil {
 		t.Fatalf("D role=%q output=%v, want a dps row with output", role, out)

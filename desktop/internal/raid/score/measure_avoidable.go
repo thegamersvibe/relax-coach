@@ -248,10 +248,14 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 	lostBoss := map[string][]int64{} // boss unit -> lost-boss deaths it killed
 	killer := map[string]string{}    // player -> the boss unit that last swung at him
 	opens := map[int]string{}        // event index of a lost-boss death -> its killing unit
-	spirit := map[int]bool{}         // hits at which a priest's death is judged (cfg.SpiritDeaths)
+	spirit := map[int]bool{}         // hits at which a priest's death is judged (cfg.PriestDeaths)
 	inOrder := f
 	inOrder.Events = events
-	for _, hit := range cfg.SpiritDeaths(inOrder) {
+	late, open := cfg.PriestDeaths(inOrder)
+	for _, hit := range late {
+		spirit[hit] = true
+	}
+	for hit := range open {
 		spirit[hit] = true
 	}
 	for i, e := range events {

@@ -1042,29 +1042,29 @@
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": " && x.HP == model.Some(0) {",
-    "new": " {",
+    "old": " && e.HP == model.Some(0) && e.HPMax.Present",
+    "new": " && e.HPMax.Present",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the killing hit shows him at 0 health"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": " && x.InfoUnit == id && ",
+    "old": " && e.InfoUnit == e.Dst.ID && ",
     "new": " && ",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the health shown must be his own"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "x.Stream != model.SwingSource && ",
+    "old": "e.Stream != model.SwingSource && ",
     "new": "",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the attacker's copy of a swing is not the hit"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "\tif !Monotonic(f.Events) {\n",
-    "new": "\tif false {\n",
+    "old": "\tif !Monotonic(f.Events) {\n\t\treturn nil\n",
+    "new": "\tif false {\n\t\treturn nil\n",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: nothing is moved in a log whose clock steps back"
   },
@@ -3238,6 +3238,153 @@
     "old": "if v.Entries > maxSafeCount {",
     "new": "if v.Entries > maxSafeCount+1 {",
     "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(*weight <= 0 || *weight > 1)",
+    "new": "(*weight < 0 || *weight > 1)",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: weight 0 is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(*weight <= 0 || *weight > 1)",
+    "new": "(*weight <= 0 || *weight >= 1)",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: weight 1 is allowed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(t.Units) != 0 && weight == nil {",
+    "new": "if false {",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: a list needs a weight"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\ts.AddDamageWeight = copyPointer(s.AddDamageWeight)\n",
+    "new": "",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: snapshots do not share the weight"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && e.HPMax.Present && e.HPMax.V > 0",
+    "new": "",
+    "killed_by": "TestPriestDeaths",
+    "rule": "1.14.0: 0 of 0 health is no killing hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\t\tif dying {\n\t\t\t\topen[j] = true",
+    "new": "\t\t\tif false {\n\t\t\t\topen[j] = true",
+    "killed_by": "TestPriestDeaths",
+    "rule": "1.14.0: revived first: the hit is the death"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "e.TimeMs-f.Events[j].TimeMs >= spiritLineMs",
+    "new": "true",
+    "killed_by": "TestPriestDeaths",
+    "rule": "1.14.0: an ordinary death line stands"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "!(body && dead)",
+    "new": "!(body && dead && false)",
+    "killed_by": "TestCorpseHitIsNoSecondDeath",
+    "rule": "1.14.0: a hit on a dead priest is no second death"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "!(body && dead)",
+    "new": "!(body && (dead || true))",
+    "killed_by": "TestCorpseHitIsNoSecondDeath",
+    "rule": "1.14.0: a new life may have no resurrection line"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "!(body && dead)",
+    "new": "!((body || true) && dead)",
+    "killed_by": "TestCorpseHitIsNoSecondDeath",
+    "rule": "1.14.0: a revived priest can die again"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "e.TimeMs-at > spiritMaxMs",
+    "new": "e.TimeMs-at >= spiritMaxMs",
+    "killed_by": "TestCorpseHitIsNoSecondDeath",
+    "rule": "1.14.0: health in the spirit's time is no new life"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "min(e.TimeMs, end)-f.Events[j]",
+    "new": "e.TimeMs-f.Events[j]",
+    "killed_by": "TestSpiritLimitEndsWithThePull",
+    "rule": "1.14.0: a line on him after the pull takes no death away"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "if end-f.Events[j].TimeMs <= spiritMaxMs {",
+    "new": "if f.Events[len(f.Events)-1].TimeMs-f.Events[j].TimeMs <= spiritMaxMs {",
+    "killed_by": "TestSpiritLimitEndsWithThePull",
+    "rule": "1.14.0: the limit runs to the end of the pull"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "case !f.Boss && f.EndMs > 0:",
+    "new": "case false:",
+    "killed_by": "TestSpiritLimitEndsWithThePull",
+    "rule": "1.14.0: a trash pull ends at its own end"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "if since >= 0 && e.InfoUnit == id && e.TimeMs-f.Events[since].TimeMs <= spiritMaxMs {",
+    "new": "if since >= 0 && e.InfoUnit == id {",
+    "killed_by": "TestSpiritHealth",
+    "rule": "1.14.0: after 15.5 s it is no spirit's health"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\tif slices.Contains(revive[i], id) {\n",
+    "new": "\t\tif slices.Contains(revive[i], id) && false {\n",
+    "killed_by": "TestSpiritHealth",
+    "rule": "1.14.0: a revived priest's health is his own"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "if _, ends := late[i]; ends {",
+    "new": "if false {",
+    "killed_by": "TestSpiritHealth",
+    "rule": "1.14.0: the late death line ends the spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "} else if starts[i] || e.IsDeath() {",
+    "new": "} else if starts[i] {",
+    "killed_by": "TestSpiritHealth",
+    "rule": "1.14.0: a death line written at once starts a spirit too"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "} else if starts[i] || e.IsDeath() {",
+    "new": "} else if e.IsDeath() {",
+    "killed_by": "TestSpiritHealth",
+    "rule": "1.14.0: the killing hit starts the spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "if f.Classes[id] != \"PRIEST\" && !strings.HasPrefix(f.Specs[id], \"PRIEST.\") || !Monotonic(f.Events) {",
+    "new": "if !Monotonic(f.Events) {",
+    "killed_by": "TestSpiritHealth",
+    "rule": "1.14.0: only a priest has a spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "died[id] -= spiritMaxMs",
+    "new": "died[id] -= 0",
+    "killed_by": "TestHealthAfterTheSpiritIsANewLife",
+    "rule": "1.14.0: health after the spirit's end is a new life at once"
   },
   {
     "file": "desktop/internal/raid/cfg/prep_rules.go",

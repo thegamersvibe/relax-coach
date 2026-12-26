@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -230,6 +232,27 @@ func validToken(s string) bool {
 	return len(s) > 0 && len(s) <= 128 && strings.IndexFunc(s, func(r rune) bool { return r <= 32 || r >= 127 }) < 0
 }
 func (c *Client) Linked() bool { c.mu.RLock(); defer c.mu.RUnlock(); return c.token != "" }
+
+// linkSaveError is a failed save of the site link. Settings shows its text, so
+// that stays one plain sentence: the cause can hold file paths, and with them
+// the Windows user name. errors.Is and errors.As still reach the cause.
+type linkSaveError struct{ cause error }
+
+func (e *linkSaveError) Error() string { return "could not save private site link" }
+func (e *linkSaveError) Unwrap() error { return e.cause }
+
+// saveCause names the step that failed and the system's reason, without paths.
+func saveCause(err error) string {
+	var link *os.LinkError
+	if errors.As(err, &link) {
+		return link.Op + ": " + link.Err.Error()
+	}
+	var path *fs.PathError
+	if errors.As(err, &path) {
+		return path.Op + ": " + path.Err.Error()
+	}
+	return err.Error()
+}
 func (c *Client) saveToken(token string) error {
 	if !validToken(token) {
 		return errors.New("invalid private site link")
@@ -237,7 +260,8 @@ func (c *Client) saveToken(token string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.writeTokenFile(token); err != nil {
-		return errors.New("could not save private site link")
+		log.Printf("Guild upload could not save private site link: %s", saveCause(err))
+		return &linkSaveError{err}
 	}
 	c.token = token
 	c.linkGen++
@@ -275,7 +299,26 @@ func privateWrite(dir, name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(dir, name))
+	return renameReplacing(f.Name(), filepath.Join(dir, name))
+}
+
+// renameReplacing moves a closed temp file over its target. On Windows another
+// process (for example a scanner reading a file it has just seen closed) can
+// hold the temp file for a few milliseconds, so the move fails with a sharing
+// violation.
+// Such errors are retried for a short, fixed time; nothing else is retried, and
+// the file and its permissions are never touched between attempts.
+func renameReplacing(from, to string) error {
+	err := os.Rename(from, to)
+	for wait, spent := time.Millisecond, time.Duration(0); err != nil && transientRename(err) && spent < renameRetryBudget; wait *= 2 {
+		if wait > 50*time.Millisecond {
+			wait = 50 * time.Millisecond
+		}
+		time.Sleep(wait)
+		spent += wait
+		err = os.Rename(from, to)
+	}
+	return err
 }
 func pause(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)

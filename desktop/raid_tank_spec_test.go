@@ -136,7 +136,7 @@ func TestRaidBossTankUsesFightTalentSpec(t *testing.T) {
 		want    string
 	}{
 		{"protection warrior at share", tankSpecTalents(t, c, warrior, 0, 0, 31), 20, "tank"},
-		{"protection warrior below share", tankSpecTalents(t, c, warrior, 0, 0, 31), 19, "dps"},
+		{"protection warrior below share", tankSpecTalents(t, c, warrior, 0, 0, 31), 19, "tank"},
 		// Ruling (b): arms is tank-capable, so the melee share decides (was dps).
 		{"arms warrior 40% tanks", tankSpecTalents(t, c, warrior, 31, 0, 0), 40, "tank"},
 		{"fury warrior 40% tanks", tankSpecTalents(t, c, warrior, 0, 31, 0), 40, "tank"},
@@ -145,7 +145,7 @@ func TestRaidBossTankUsesFightTalentSpec(t *testing.T) {
 		{"feral druid below share", tankSpecTalents(t, c, druid, 0, 31, 0), 19, "dps"},
 		{"enhancement shaman 25% tanks", tankSpecTalents(t, c, shaman, 0, 31, 0), 25, "tank"},
 		{"protection paladin 30% tanks", tankSpecTalents(t, c, paladin, 0, 31, 0), 30, "tank"},
-		{"protection paladin below share", tankSpecTalents(t, c, paladin, 0, 31, 0), 19, "dps"},
+		{"protection paladin below share", tankSpecTalents(t, c, paladin, 0, 31, 0), 19, "tank"},
 		{"frost mage 40% never tanks", tankSpecTalents(t, c, mage, 0, 0, 31), 40, "dps"},
 		{"retribution paladin 40% never tanks", tankSpecTalents(t, c, paladin, 0, 0, 31), 40, "dps"},
 		{"elemental shaman 40% never tanks", tankSpecTalents(t, c, shaman, 31, 0, 0), 40, "dps"},

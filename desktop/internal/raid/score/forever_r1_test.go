@@ -76,7 +76,7 @@ func TestForeverOnlyConfirmedKills(t *testing.T) {
 		{"kill", model.Some(1), 60000, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := foreverConfig(t)
+			c := tankCellConfig(t)
 			f := fixture("dps", "dps", "tank")
 			f.EncounterID, f.Success, f.DurationMs = 3062, tc.success, model.Some(tc.duration)
 			f.EndMs = f.StartMs + tc.duration
@@ -85,7 +85,7 @@ func TestForeverOnlyConfirmedKills(t *testing.T) {
 			f.Events = []model.Event{start, end}
 			boss := mt.Creature("Training Colossus", 42)
 			for i, p := range f.Players {
-				f.Specs[p.ID] = "WARRIOR.fury"
+				f.Specs[p.ID] = map[string]string{"dps": "WARRIOR.fury", "tank": "WARRIOR.protection"}[f.Roles[p.ID]]
 				f.Events = append(f.Events, model.Event{TimeMs: f.StartMs + 100, Kind: model.CastSuccess, Src: p})
 				if i != 0 { // observed zero damage, not an unobserved player
 					f.Events = append(f.Events, mt.At(f.StartMs+200).Src(p).Dst(boss).Damage(800, 0).Build())

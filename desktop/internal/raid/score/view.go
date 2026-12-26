@@ -2,8 +2,10 @@ package score
 
 import (
 	"math"
+	"math/big"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -16,6 +18,10 @@ type playerView struct {
 	role                                  string
 	alive                                 []interval
 	aliveMs, damage, activeMs, lowHealing int64
+	// addDamage: damage to the encounter's listed adds, in full; damage holds
+	// the boss alone. addWeight is nil on a pull without a list.
+	addDamage int64
+	addWeight *big.Rat
 	// answered healing (scoring 1.10.5, answeredHealing): heals that
 	// answered a roster target's damage debt, consumed absorbs he cast, and
 	// the part of the heals that answered his own debt.
@@ -30,8 +36,11 @@ type playerView struct {
 	// activeAction. Source presence alone (an aura falling off, a resource
 	// tick) is observed, not engaged.
 	engaged bool
-	// offTank: a dps flagged off-tank on this raid boss pull (1.9.11 R2).
-	// His output and activity are not scored here, so he is not a dps peer
+	// allDamage: his damage to every unfriendly creature, for the Output guard
+	// (scoring 1.14.0).
+	allDamage int64
+	// offTank: a player flagged off-tank on this raid boss pull (1.9.11 R2).
+	// His output and activity are not scored here, so he is no peer
 	// for anyone else's role median either.
 	offTank bool
 	// mana: a healer's need, dry and recovery read (scoring 1.10.5
@@ -67,16 +76,44 @@ func effective(amount, excess model.Opt) int64 {
 	return v
 }
 
-func (v *playerView) addDamage(e model.Event) {
+func addDamage(sum *int64, e model.Event) {
 	if e.Kind == model.Absorb {
-		v.damage += effective(e.Amount, model.Opt{})
+		*sum += effective(e.Amount, model.Opt{})
 	} else {
-		v.damage += effective(e.Amount, e.Overkill)
+		*sum += effective(e.Amount, e.Overkill)
 	}
 	// Both operands are nonnegative, so a negative sum means overflow.
-	if v.damage < 0 {
-		v.damage = math.MaxInt64
+	if *sum < 0 {
+		*sum = math.MaxInt64
 	}
+}
+
+// worth is what his damage counts in our own comparison: boss damage in full
+// plus listed adds at their weight, exact.
+func (v *playerView) worth() *big.Rat {
+	if v.addWeight == nil {
+		return integer(v.damage)
+	}
+	return add(integer(v.damage), mul(integer(v.addDamage), v.addWeight))
+}
+
+func (v *playerView) addCounts(counts map[string]int64) {
+	if v.addWeight != nil {
+		counts["add_damage"] = v.addDamage
+		counts["add_weight_num"], counts["add_weight_den"] = v.addWeight.Num().Int64(), v.addWeight.Denom().Int64()
+	}
+}
+
+// listedAdd reports a hit on a unit of the encounter's target_rule. The log
+// names the player held by a bubble, tomb or bramble as its owner, so only the
+// NPC id and the friendly flag decide, never ownership.
+func listedAdd(units []cfg.CreatureSelector, e model.Event) bool {
+	p := strings.Split(e.Dst.ID, "-")
+	if e.Kind != model.Damage || e.Dst.Flags&0x10 != 0 || len(p) < 6 || p[0] != "Creature" && p[0] != "Vehicle" {
+		return false
+	}
+	npc, err := strconv.ParseInt(p[5], 10, 64)
+	return err == nil && slices.ContainsFunc(units, func(u cfg.CreatureSelector) bool { return u.Matches(npc) })
 }
 
 func views(f model.Fight, c cfg.Config) map[string]*playerView {
@@ -126,6 +163,15 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		}
 		v.activeMs, v.activityKnown = activeTime(v, events, c)
 	}
+	var adds []cfg.CreatureSelector
+	if f.Boss {
+		adds = c.OutputTargets(f.EncounterID).Units
+	}
+	if len(adds) != 0 {
+		for _, v := range out {
+			v.addWeight = decimal(*c.Scoring.AddDamageWeight) // the loader requires it with a list
+		}
+	}
 	bosses := map[string]bool{}
 	for _, id := range f.BossUnits {
 		bosses[id] = true
@@ -143,12 +189,24 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		if !barrier && (e.Kind != model.Damage || e.Stream == model.SwingSource) {
 			continue
 		}
+		v := out[owner(f, e.Src.ID)]
+		if v == nil {
+			continue
+		}
+		// On a boss pull a Vehicle- is an enemy like any other (scoring 1.14.0).
+		unfriendly := (strings.HasPrefix(e.Dst.ID, "Creature-") || f.Boss && strings.HasPrefix(e.Dst.ID, "Vehicle-")) && e.Dst.Flags&0x10 == 0
 		target := bosses[e.Dst.ID]
 		if !f.Boss {
-			target = strings.HasPrefix(e.Dst.ID, "Creature-") && f.Owners[e.Dst.ID] == "" && e.Dst.Flags&0x10 == 0
+			target = unfriendly && f.Owners[e.Dst.ID] == ""
 		}
-		if v := out[owner(f, e.Src.ID)]; v != nil && target {
-			v.addDamage(e)
+		if target {
+			addDamage(&v.damage, e)
+		} else if listedAdd(adds, e) {
+			addDamage(&v.addDamage, e)
+			target = true // in allDamage too
+		}
+		if target || unfriendly {
+			addDamage(&v.allDamage, e)
 		}
 	}
 	lowHealthHealing(f, out, c)

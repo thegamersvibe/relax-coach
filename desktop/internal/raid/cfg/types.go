@@ -81,6 +81,10 @@ type Scoring struct {
 	// do not authorize guessed equal weights or guessed death charges.
 	MeasureWeights map[string]map[string]float64 `json:"measure_weights"`
 	CountPenalties map[string]float64            `json:"count_penalties"`
+	// AddDamageWeight (1.14.0) is what damage to a listed add (an encounter's
+	// target_rule units) is worth against boss damage in our own comparison.
+	// Required as soon as one encounter lists an add; there is no default.
+	AddDamageWeight *float64 `json:"add_damage_weight,omitempty"`
 }
 
 type RoleWeights struct {

@@ -79,6 +79,7 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 	type reason struct {
 		gap  *big.Rat
 		line string
+		adds string // the example pull's listed adds, a line of its own
 	}
 	var losses []reason
 	var missing []string
@@ -142,7 +143,7 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		if name == "mana" {
 			for i, s := range why {
 				if strings.HasPrefix(s, "Mana: ") {
-					losses = append(losses, reason{gap, fmt.Sprintf("Managing mana (−%s weighted points): %s", gap.FloatString(1), strings.TrimPrefix(s, "Mana: "))})
+					losses = append(losses, reason{gap: gap, line: fmt.Sprintf("Managing mana (−%s weighted points): %s", gap.FloatString(1), strings.TrimPrefix(s, "Mana: "))})
 					why[i] = ""
 					break
 				}
@@ -168,10 +169,13 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 				break
 			}
 		}
+		adds := ""
 		if strings.HasSuffix(line, "weighted points)") {
-			line += pullExample(in, counted, name, result.ExplainMaxLineUnits-result.LineUnits(line)-len("Pull 999: "))
+			var example string
+			example, adds = pullExample(in, counted, name, result.ExplainMaxLineUnits-result.LineUnits(line)-len("Pull 999: "))
+			line += example
 		}
-		losses = append(losses, reason{gap, line})
+		losses = append(losses, reason{gap, line, adds})
 	}
 	slices.SortStableFunc(losses, func(a, b reason) int { return b.gap.Cmp(a.gap) })
 	var ordered []string
@@ -191,6 +195,12 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		}
 		for i := range missing {
 			missing[i] = prefix + missing[i]
+		}
+	}
+	// The adds line names its pull itself, so it goes in after the prefixes.
+	for i := len(losses) - 1; i >= 0; i-- {
+		if losses[i].adds != "" {
+			ordered = slices.Insert(ordered, i+1, losses[i].adds)
 		}
 	}
 	for _, l := range why {
@@ -270,10 +280,13 @@ func utilityStatus(in ExplainInput, counted map[string]*big.Rat) string {
 // died in it, when (COMPILED D32).
 //
 // It fits in room units of the line: the boss name gives way first, then the
-// note on the death, never whom the player was compared with.
-func pullExample(in ExplainInput, counted map[string]*big.Rat, name string, room int) string {
+// note on the death, never whom the player was compared with. The second
+// string is the pull's addsLine.
+func pullExample(in ExplainInput, counted map[string]*big.Rat, name string, room int) (string, string) {
 	var best model.Fight
 	var score model.Opt
+	var part model.Part
+	role := ""
 	against := ""
 	low := int64(fullTenths)
 	for _, fs := range in.Night.Fights {
@@ -283,12 +296,12 @@ func pullExample(in ExplainInput, counted map[string]*big.Rat, name string, room
 		}
 		for _, p := range fs.Parts {
 			if p.Name == name && p.Tenths.Present && p.Tenths.V < low {
-				low, best, score, against = p.Tenths.V, f, p.Tenths, comparedWith(p, f)
+				low, best, score, against, part, role = p.Tenths.V, f, p.Tenths, comparedWith(p, f), p, fs.Role
 			}
 		}
 	}
 	if !score.Present {
-		return ""
+		return "", ""
 	}
 	number := pullNumber(in, best)
 	outcome := ""
@@ -310,7 +323,7 @@ func pullExample(in ExplainInput, counted map[string]*big.Rat, name string, room
 			break
 		}
 	}
-	return example
+	return example, addsLine(number, part, role)
 }
 
 // pullNumber counts the night's boss pulls in time order; a dropped pull is

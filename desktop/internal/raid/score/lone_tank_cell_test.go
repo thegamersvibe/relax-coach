@@ -13,7 +13,7 @@ import (
 // anyone. Once one of his boss-kill tank rows had output scored from an
 // outside baseline cell (n >= forever_baseline.min_entries), the normal
 // coverage gate decides his rank. Synthetic Forever baseline: boss 42 on
-// encounter 3062 has a WARRIOR.fury dps cell with 15 entries.
+// encounter 3062 has a WARRIOR.protection dps cell with 15 entries.
 
 // cellTankFight is a boss pull of encounter 3062 where player 0 holds the
 // boss as the only tank and the others play dps. success is the encounter
@@ -21,7 +21,7 @@ import (
 func cellTankFight(id string, success int64, roles ...string) model.Fight {
 	f := fixture(roles...)
 	f.ID, f.EncounterID, f.Success = id, 3062, model.Some(success)
-	f.Specs = map[string]string{f.Players[0].ID: "WARRIOR.fury"}
+	f.Specs = map[string]string{f.Players[0].ID: "WARRIOR.protection"}
 	return f
 }
 
@@ -52,7 +52,7 @@ func tankOutput(t *testing.T, n model.NightScore, i int) model.Part {
 // TA1: a lone tank whose boss-kill output was scored from an outside cell
 // (n >= 15) is no longer "no second tank"; with coverage >= 0.60 he ranks.
 func TestLoneTankCellTA1ScoredFromCellRanks(t *testing.T) {
-	c := foreverConfig(t) // shipped min_coverage 0.60; the fixture's tank covers 60
+	c := tankCellConfig(t) // shipped min_coverage 0.60; the fixture's tank covers 60
 	n := loneCellTank(t, c, model.RunRaid, cellTankFight("kill", 1, "tank", "dps", "dps"))
 	if p := tankOutput(t, n, 0); !p.Tenths.Present || p.Baseline != "external:forever-logs:2026-01-02" || p.BaselineEntries != model.Some(15) {
 		t.Fatalf("fixture: output not scored from the cell: %+v", p)
@@ -66,14 +66,14 @@ func TestLoneTankCellTA1ScoredFromCellRanks(t *testing.T) {
 func TestLoneTankCellTA2NoCellStaysLone(t *testing.T) {
 	for _, name := range []string{"cell under min_entries", "no cell for the spec", "no cell for the boss"} {
 		t.Run(name, func(t *testing.T) {
-			c := foreverConfig(t)
+			c := tankCellConfig(t)
 			c.Scoring.Confidence.MinCoverage = .5
 			f := cellTankFight("kill", 1, "tank", "dps", "dps")
 			switch name {
 			case "cell under min_entries":
 				c.Scoring.ForeverBaseline.MinEntries = 16
 			case "no cell for the spec":
-				f.Specs = map[string]string{f.Players[0].ID: "WARRIOR.protection"}
+				f.Specs = map[string]string{f.Players[0].ID: "DRUID.bear"}
 			case "no cell for the boss":
 				f.EncounterID = 7
 			}
@@ -91,7 +91,7 @@ func TestLoneTankCellTA2NoCellStaysLone(t *testing.T) {
 // TA3: a cell exists for the boss, but he only wipes (output is not
 // applicable on wipes: the snapshot's population is kills), so he stays lone.
 func TestLoneTankCellTA3WipesOnlyStayLone(t *testing.T) {
-	c := foreverConfig(t)
+	c := tankCellConfig(t)
 	c.Scoring.Confidence.MinCoverage = .5
 	n := loneCellTank(t, c, model.RunRaid, cellTankFight("wipe-1", 0, "tank", "dps", "dps"), cellTankFight("wipe-2", 0, "tank", "dps", "dps"))
 	if n.UnrankedReason != model.ReasonLoneTank || n.Rank.Present {
@@ -102,7 +102,7 @@ func TestLoneTankCellTA3WipesOnlyStayLone(t *testing.T) {
 // TA4: with the cell, coverage under the ranking minimum gives the coverage
 // reason, not the lone-tank one.
 func TestLoneTankCellTA4LowCoverageReason(t *testing.T) {
-	c := foreverConfig(t)
+	c := tankCellConfig(t)
 	c.Scoring.Confidence.MinCoverage = .99
 	n := loneCellTank(t, c, model.RunRaid, cellTankFight("kill", 1, "tank", "dps", "dps"))
 	if !n.Tenths.Present || n.Coverage >= 99 {
@@ -116,7 +116,7 @@ func TestLoneTankCellTA4LowCoverageReason(t *testing.T) {
 // TA5: two boss holders (R3) are unchanged by the cell, and a dungeon run is
 // never lone, with or without a cell.
 func TestLoneTankCellTA5PairedAndDungeonUnchanged(t *testing.T) {
-	c := foreverConfig(t)
+	c := tankCellConfig(t)
 	c.Scoring.Confidence.MinCoverage = .5
 	for _, success := range []int64{1, 0} {
 		n := loneCellTank(t, c, model.RunRaid, cellTankFight("paired", success, "tank", "tank", "dps"))
@@ -135,7 +135,7 @@ func TestLoneTankCellTA5PairedAndDungeonUnchanged(t *testing.T) {
 // TA6: a core part missing all night still wins over the cell rule and over
 // the lone-tank reason.
 func TestLoneTankCellTA6CoreReasonFirst(t *testing.T) {
-	c := foreverConfig(t)
+	c := tankCellConfig(t)
 	c.Scoring.Weights.Tank = cfg.PartWeights{Output: 50, Preparation: 50}
 	delete(c.Scoring.MeasureWeights, "mechanics")
 	n := loneCellTank(t, c, model.RunRaid, cellTankFight("kill", 1, "tank", "dps", "dps"))
@@ -151,7 +151,7 @@ func TestLoneTankCellTA6CoreReasonFirst(t *testing.T) {
 // trash pull (a second tank who never tanked a boss) next to a lone boss wipe
 // keeps it.
 func TestLoneTankCellTrashOutputNeverLifts(t *testing.T) {
-	c := foreverConfig(t)
+	c := tankCellConfig(t)
 	c.Scoring.Confidence.MinCoverage = .5
 	wipe := cellTankFight("wipe", 0, "tank", "dps", "dps")
 	trash := cellTankFight("trash", 1, "tank", "tank", "dps")
@@ -168,7 +168,7 @@ func TestLoneTankCellTrashOutputNeverLifts(t *testing.T) {
 // Only his TANK rows count: a cell-scored kill he played as dps (nobody held
 // the boss) never lifts the reason for his tank night.
 func TestLoneTankCellDpsRowNeverLifts(t *testing.T) {
-	c := foreverConfig(t)
+	c := tankCellConfig(t)
 	c.Scoring.Confidence.MinCoverage = .5
 	kill := cellTankFight("kill", 1, "dps", "dps", "dps")
 	n := loneCellTank(t, c, model.RunRaid, cellTankFight("wipe-1", 0, "tank", "dps", "dps"), cellTankFight("wipe-2", 0, "tank", "dps", "dps"), kill)

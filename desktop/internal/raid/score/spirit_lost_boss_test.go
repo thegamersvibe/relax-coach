@@ -5,6 +5,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // Scoring 1.12.0, fix 2: the lost-boss death of a priest who became a spirit
@@ -33,5 +34,40 @@ func TestAggroLostBossSpiritDeath(t *testing.T) {
 			}
 			fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", tc.want)
 		})
+	}
+}
+
+// A priest whose spirit ended comes back, with or without a resurrection line,
+// and is soon killed because the tank lost the boss. P1, hit in the grace that
+// death opens, keeps all of his Mechanics.
+func TestAggroLostBossSecondSpiritDeath(t *testing.T) {
+	boss, priest := fbBoss(fbGharalis), fbP(2)
+	at := func(e model.Event, hp int64) model.Event {
+		e.InfoUnit, e.HP, e.HPMax = priest.ID, model.Some(hp), model.Some(10000)
+		return e
+	}
+	for _, logged := range []bool{false, true} {
+		es := []model.Event{at(fbHit(20000, boss, priest, 100, 100), 0), at(fbHit(21000, boss, priest, 100, 100), 10000), fbDied(35000, priest)}
+		if logged {
+			es = append(es, fbRez(37000, priest))
+		}
+		es = append(es, at(fbHit(38000, boss, priest, 100, 100), 3000),
+			fbHit(40500, fbP(3), boss, 0, 500), fbHit(40600, fbP(1), boss, 0, 500), fbHit(40600, priest, boss, 0, 500), fbSwing(41000, boss, fbP(3)),
+			at(fbSwing(49000, boss, priest), 2000), fbSwing(49200, boss, fbP(1)), at(fbSwing(49500, boss, priest), 1000), at(fbSwing(50000, boss, priest), 0),
+			fbSwing(50500, boss, fbP(1)), at(fbHit(51500, boss, priest, 100, 100), 10000))
+		f := fbFight(fbGharalis, es...)
+		f.Classes, f.Roles[priest.ID] = map[string]string{priest.ID: "PRIEST"}, "healer"
+		ds, _, _, err := death.Review(f, f.EndMs+60000, config(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 2 || ds[0].TimeMs-f.StartMs != 20000 || ds[1].TimeMs-f.StartMs != 50000 || ds[1].Cause != model.CauseLostBoss {
+			t.Errorf("resurrection line %v: deaths %+v", logged, ds)
+		}
+		n := score.NewNight(model.RunRaid, []model.Fight{f}, nil, config(t))
+		n.Fight(f, ds)
+		if p := part(t, playerScore(t, n.Result(), fbP(1)), "mechanics"); p.Tenths != model.Some(1000) {
+			t.Errorf("resurrection line %v: Mechanics %v %v, want 1000", logged, p.Tenths, p.Evidence.Counts)
+		}
 	}
 }

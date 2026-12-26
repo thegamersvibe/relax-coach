@@ -152,7 +152,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 	manaViews(f, all, c)
 	if n.runKind == model.RunRaid && f.Boss {
 		for id, v := range all {
-			v.offTank = v.role == "dps" && f.OffTanks[id]
+			v.offTank = v.role != "healer" && f.OffTanks[id]
 		}
 	}
 	dispelEvents := roleDispelEvents(f, c)
@@ -170,9 +170,9 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		if f.Partial {
 			fs.Flags = append(fs.Flags, "partialFight")
 		}
-		// R2 (1.9.11): a dps who tanked adds on a raid boss pull has no
+		// R2 (1.9.11): a player who tanked adds on a raid boss pull has no
 		// output or activity there; the pull's core part is mechanics.
-		offTank := n.runKind == model.RunRaid && f.Boss && v.role == "dps" && f.OffTanks[id]
+		offTank := v.offTank
 		if offTank {
 			fs.Flags = append(fs.Flags, model.FlagOffTank)
 		}
@@ -223,7 +223,8 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		i := index[id]
 		// The lone-tank guard is judged per night: only boss fights where this
 		// player really tanked (acted and was alive) make him a second tank.
-		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {
+		// An add tank is compared with nobody, so he is none.
+		if f.Boss && v.role == "tank" && !offTank && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {
 			n.tankSeen[i] = true
 		}
 		// An outside cell scores output on boss kills only (foreverOutput).
@@ -318,7 +319,7 @@ func (n *Night) includeRow(i int, f model.Fight, fs model.FightScore, coverage *
 	if bossTankPull(n.runKind, f, fs) {
 		n.bossTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
 	}
-	if offTankPull(n.runKind, f, fs) {
+	if offTankPull(n.runKind, f, fs) && !bossTankPull(n.runKind, f, fs) { // a tank-role row is in bossTank already
 		n.offTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
 	}
 	if bossHealerPull(n.runKind, f, fs) {

@@ -21,9 +21,6 @@ func Recaps(f model.Fight, windowMs int64) []Recap {
 	v := newView(f)
 	var out []Recap
 	for i, e := range v.events {
-		if !e.IsDeath() {
-			continue
-		}
 		if _, ok := v.players[e.Dst.ID]; !ok {
 			continue
 		}

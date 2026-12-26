@@ -1,8 +1,8 @@
 [
   {
-    "file": "desktop/internal/raid/death/death.go",
-    "old": "if !e.IsDeath() || !ok {",
-    "new": "if e.Kind != model.UnitDied || !ok {",
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "if !v.events[i].IsDeath() {",
+    "new": "if v.events[i].Kind != model.UnitDied {",
     "killed_by": "TestDeathsOnlyFromSelectedPlayerEvents"
   },
   {
@@ -366,20 +366,20 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "v.events[i].Dst.ID == id && v.events[i].IsDeath()",
-    "new": "false && v.events[i].Dst.ID == id && v.events[i].IsDeath()",
+    "old": "v.events[i].Dst.ID == id && (v.events[i].IsDeath() || v.open[i])",
+    "new": "false && v.events[i].Dst.ID == id && (v.events[i].IsDeath() || v.open[i])",
     "killed_by": "TestZZLifetimeEvidence"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "v.events[i].IsDeath()",
-    "new": "v.events[i].Kind == model.Resurrect",
+    "old": "(v.events[i].IsDeath() || v.open[i])",
+    "new": "(v.events[i].Kind == model.Resurrect || v.open[i])",
     "killed_by": "TestDeathWindowUsesPreviousDeathNotResurrection"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "v.events[i].IsDeath()",
-    "new": "v.events[i].Kind == model.UnitDied",
+    "old": "(v.events[i].IsDeath() || v.open[i])",
+    "new": "(v.events[i].Kind == model.UnitDied || v.open[i])",
     "killed_by": "TestDeathWindowUsesPreviousDeathNotResurrection"
   },
   {

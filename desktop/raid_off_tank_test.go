@@ -50,6 +50,7 @@ type offTankCase struct {
 	auras   []offTankAura
 	hits    []offTankHit
 	addAll  int64 // all eligible add melee on the pull (P's hits included)
+	oSwings int64 // add swings that share O's part of it; 0 is one
 	pBoss   int64 // boss melee P takes, of 1000
 	heal    bool  // P heals O far more than he deals damage
 	trash   bool  // the pull under test is trash, after a boss kill
@@ -114,7 +115,14 @@ func (tc offTankCase) events(t *testing.T, c cfg.Config) []model.Event {
 			es = append(es, modeltest.At(at+h.at).Src(offTankAdd).Dst(offTankP).Damage(h.amount, -1).Landed().Build())
 		}
 		if rest := tc.addAll - p; rest > 0 {
-			es = append(es, modeltest.At(at+40).Src(offTankAdd).Dst(offTankO).Damage(rest, -1).Landed().Build())
+			n := max(tc.oSwings, 1)
+			for i := range n {
+				amount := rest / n
+				if i == 0 {
+					amount += rest % n
+				}
+				es = append(es, modeltest.At(at+40+i).Src(offTankAdd).Dst(offTankO).Damage(amount, -1).Landed().Build())
+			}
 		}
 		for _, a := range tc.auras {
 			k := model.AuraRemoved
@@ -206,9 +214,15 @@ func offTankRow(t *testing.T, tc offTankCase) (role string, offTank bool, fs mod
 
 func wantOffTank(t *testing.T, tc offTankCase, want bool) model.FightScore {
 	t.Helper()
+	return wantOffTankRole(t, tc, "dps", want)
+}
+
+// wantOffTankRole: since 1.14.0 a player set up as a tank has role tank.
+func wantOffTankRole(t *testing.T, tc offTankCase, wantRole string, want bool) model.FightScore {
+	t.Helper()
 	role, got, fs := offTankRow(t, tc)
-	if role != "dps" || got != want {
-		t.Fatalf("role=%q offTank=%v, want dps offTank=%v", role, got, want)
+	if role != wantRole || got != want {
+		t.Fatalf("role=%q offTank=%v, want %s offTank=%v", role, got, wantRole, want)
 	}
 	return fs
 }
@@ -216,12 +230,13 @@ func wantOffTank(t *testing.T, tc offTankCase, want bool) model.FightScore {
 func addHits(n int64) []offTankHit { return []offTankHit{{1000, n}} }
 
 // 6: exactly TankMinMeleeDamageShare (0.20) of the pull's add melee taken
-// under a marker is an off-tank; 0.1999 is not.
+// under a marker is an off-tank; 0.1999 is not. O takes nine of the ten add
+// swings, so the share of the swings (1.14.0) decides neither case.
 func TestOffTank_ThresholdInclusive(t *testing.T) {
 	c := identityConfig(t)
 	arms := tankSpecTalents(t, c, "1117", 31, 0, 0)
-	wantOffTank(t, offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(2000), addAll: 10000}, true)
-	wantOffTank(t, offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(1999), addAll: 10000}, false)
+	wantOffTankRole(t, offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(2000), addAll: 10000, oSwings: 9}, "tank", true)
+	wantOffTankRole(t, offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(1999), addAll: 10000, oSwings: 9}, "tank", false)
 }
 
 // 7: the boss rule's tank-capable gate: a known non-tank-capable spec is
@@ -267,7 +282,7 @@ func TestOffTank_HealerNeverOffTank(t *testing.T) {
 func TestOffTank_TrashUnaffected(t *testing.T) {
 	c := identityConfig(t)
 	arms := tankSpecTalents(t, c, "1117", 31, 0, 0)
-	wantOffTank(t, offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(6000), addAll: 10000}, true) // control: boss pull
+	wantOffTankRole(t, offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(6000), addAll: 10000}, "tank", true) // control: boss pull
 	p := raidFightParams(c)
 	p.DetailsFor = func(model.Fight) bool { return true }
 	r, err := fights.Build(offTankCase{talents: arms, seed: []int64{defensiveStance}, hits: addHits(6000), addAll: 10000, trash: true}.events(t, c), p)
@@ -303,7 +318,7 @@ func TestOffTank_ArmsNoStanceNoWaiver(t *testing.T) {
 // off-tank: output and activity are not built.
 func TestOffTank_DefensiveStanceWaiver(t *testing.T) {
 	c := identityConfig(t)
-	fs := wantOffTank(t, offTankCase{talents: tankSpecTalents(t, c, "1117", 31, 0, 0), seed: []int64{defensiveStance}, hits: addHits(6000), addAll: 10000}, true)
+	fs := wantOffTankRole(t, offTankCase{talents: tankSpecTalents(t, c, "1117", 31, 0, 0), seed: []int64{defensiveStance}, hits: addHits(6000), addAll: 10000}, "tank", true)
 	for _, p := range fs.Parts {
 		if (p.Name == "output" || p.Name == "activity") && !p.NotBuilt {
 			t.Fatalf("%s built on an off-tank pull", p.Name)
@@ -340,8 +355,8 @@ func TestOffTank_MarkerRemovedMidPull(t *testing.T) {
 // 22: Righteous Fury 25780 and Bear Form 5487 each qualify.
 func TestOffTank_RighteousFuryAndBearForm(t *testing.T) {
 	c := identityConfig(t)
-	wantOffTank(t, offTankCase{talents: tankSpecTalents(t, c, "1100", 0, 31, 0), seed: []int64{righteousFury}, hits: addHits(6000), addAll: 10000}, true)
-	wantOffTank(t, offTankCase{talents: tankSpecTalents(t, c, "1089", 0, 31, 0), auras: []offTankAura{{5, bearForm, true}}, hits: addHits(6000), addAll: 10000}, true)
+	wantOffTank(t, offTankCase{talents: tankSpecTalents(t, c, "1100", 0, 0, 30), seed: []int64{righteousFury}, hits: addHits(6000), addAll: 10000}, true)
+	wantOffTankRole(t, offTankCase{talents: tankSpecTalents(t, c, "1089", 0, 31, 0), auras: []offTankAura{{5, bearForm, true}}, hits: addHits(6000), addAll: 10000}, "tank", true)
 }
 
 // 23: 9635 "Dire Bear Form (Passive)" alone is not a marker.

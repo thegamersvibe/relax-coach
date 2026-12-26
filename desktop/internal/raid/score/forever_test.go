@@ -115,11 +115,11 @@ func TestForeverFallbacks(t *testing.T) {
 func TestForeverRoleMetricAndPerFightSpec(t *testing.T) {
 	for _, role := range []string{"tank", "healer"} {
 		t.Run(role, func(t *testing.T) {
-			c := foreverConfig(t)
+			c := tankCellConfig(t)
 			f := fixture(role, role)
 			f.EncounterID = 3062
 			p := f.Players[0]
-			spec := "WARRIOR.fury"
+			spec := "WARRIOR.protection"
 			want := int64(0)
 			if role == "healer" {
 				spec = "PRIEST.holy"

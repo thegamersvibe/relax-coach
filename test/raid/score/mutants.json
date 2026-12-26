@@ -100,8 +100,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "v.damage += effective(e.Amount, e.Overkill)",
-    "new": "v.damage += effective(e.Amount, model.Opt{})",
+    "old": "*sum += effective(e.Amount, e.Overkill)",
+    "new": "*sum += effective(e.Amount, model.Opt{})",
     "killed_by": "TestOutputRoleMedian",
     "rule": "effective damage overkill"
   },
@@ -1299,22 +1299,22 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
-    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "old": "if f.Boss && v.role == \"tank\" && !offTank && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if v.role == \"tank\" && !offTank && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: only boss fights make a second tank"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
-    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "old": "if f.Boss && v.role == \"tank\" && !offTank && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && !offTank && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: a second tank must act in the boss fight"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
-    "new": "if f.Boss && v.role == \"tank\" && v.observed && Counts(n.runKind, f, c) {",
+    "old": "if f.Boss && v.role == \"tank\" && !offTank && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && !offTank && v.observed && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "r1 survivor: a second tank must be alive in the boss fight"
   },
@@ -2161,8 +2161,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
-    "old": "div(integer(p.damage), integer(p.fightMs))",
-    "new": "div(integer(p.damage), integer(p.aliveMs))",
+    "old": "div(p.worth(), integer(p.fightMs))",
+    "new": "div(p.worth(), integer(p.aliveMs))",
     "killed_by": "TestWholePullOutputDividesByFightDuration",
     "rule": "E2 output over the whole pull"
   },
@@ -3896,8 +3896,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_activity.go",
-    "old": "if others := asIfHeLived(f, v, all, c); others != nil {",
-    "new": "if others := asIfHeLived(f, v, all, c); false {\n\t\t_ = others",
+    "old": "for _, others := range asIfHeLived(f, v, all, c) {",
+    "new": "for _, others := range asIfHeLived(f, v, all, c)[:0] {",
     "killed_by": "TestOwnDeathNeverEasesHealerComparison",
     "rule": "own death never eases the comparison with our healers"
   },
@@ -3917,22 +3917,22 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "return e.Dst.ID == v.actor.ID && e.IsDeath() })",
-    "new": "return e.IsDeath() })",
-    "killed_by": "TestPeerDeathOnlyForHealers",
+    "old": "if i > from && e.Dst.ID == v.actor.ID && e.IsDeath() {",
+    "new": "if i > from && e.IsDeath() {",
+    "killed_by": "TestOwnDeathKeepsTheOthersDeaths",
     "rule": "only his own death is set aside"
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
-    "new": "\t\tif false && e.InfoUnit == v.actor.ID {\n",
+    "old": "if i > from && e.InfoUnit == v.actor.ID && (e.HP.V <= 0 || spirit[i]) {",
+    "new": "if i > from && e.InfoUnit == v.actor.ID && spirit[i] {",
     "killed_by": "TestKillingHitLeavesNoPatient",
     "rule": "the killing hit leaves no patient behind"
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
-    "new": "\t\tif e.InfoUnit == v.actor.ID {\n",
+    "old": "if i > from && e.InfoUnit == v.actor.ID && (e.HP.V <= 0 || spirit[i]) {",
+    "new": "if i > from && e.InfoUnit == v.actor.ID && (true || spirit[i]) {",
     "killed_by": "TestKillingHitLeavesNoPatient",
     "rule": "a wound from before the killing hit stays"
   },
@@ -4099,7 +4099,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "episodes = living[:1]",
+    "old": "episodes = append([]interval{living[0]}, episodes...)",
     "new": "episodes = nil",
     "killed_by": "TestDeathNeverRemovesMissedPotion",
     "rule": "a death does not remove a missed recovery"
@@ -4131,5 +4131,152 @@
     "new": "if span(living) > least {",
     "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
     "rule": "the least length alive is forced idle"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "return v.role == \"tank\" && !slices.Contains(c.PrimaryTankSpecs(), profile)",
+    "new": "return false",
+    "killed_by": "TestSetUpTankWithDamageTalents",
+    "rule": "1.14.0: a tank with damage talents has no public number"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if offTankPull(n.runKind, f, fs) && !bossTankPull(n.runKind, f, fs) {",
+    "new": "if offTankPull(n.runKind, f, fs) {",
+    "killed_by": "TestAddTankPullCountsOnce",
+    "rule": "1.14.0: an add-tank pull counts once"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "f.Boss && fs.Role != \"healer\" && slices.Contains(fs.Flags, model.FlagOffTank)",
+    "new": "f.Boss && fs.Role == \"dps\" && slices.Contains(fs.Flags, model.FlagOffTank)",
+    "killed_by": "TestAddTankOnlyNightCoverage",
+    "rule": "1.14.0: a tank-role add-tank pull has no coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "useful.Mul(useful, big.NewInt(10)).Cmp(total) < 0",
+    "new": "useful.Mul(useful, big.NewInt(10)).Cmp(total) <= 0",
+    "killed_by": "TestOutputGuardBossShare",
+    "rule": "1.14.0: exactly 10% passes the guard"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\t\tif p.role == \"dps\" {\n\t\t\tuseful",
+    "new": "\t\tif true {\n\t\t\tuseful",
+    "killed_by": "TestOutputGuardBossShare",
+    "rule": "1.14.0: the guard asks the damage dealers only"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": ".Add(useful, big.NewInt(p.addDamage))",
+    "new": "",
+    "killed_by": "TestOutputGuardWithListedAdds",
+    "rule": "1.14.0: the guard counts listed adds"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": ".Add(useful, big.NewInt(p.addDamage))",
+    "new": ".Add(useful, big.NewInt(p.addDamage/2))",
+    "killed_by": "TestOutputGuardWithListedAdds",
+    "rule": "1.14.0: the guard counts listed adds in full"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "return add(integer(v.damage), mul(integer(v.addDamage), v.addWeight))",
+    "new": "return add(integer(v.damage), integer(v.addDamage))",
+    "killed_by": "TestListedAddsCountHalf",
+    "rule": "1.14.0: adds count at their weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "return add(integer(v.damage), mul(integer(v.addDamage), v.addWeight))",
+    "new": "return integer(v.damage + v.addDamage/2)",
+    "killed_by": "TestListedAddsCountHalf",
+    "rule": "1.14.0: the odd half is not rounded away"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "e.Dst.Flags&0x10 != 0 || len(p) < 6",
+    "new": "len(p) < 6",
+    "killed_by": "TestListedAddsCountHalf",
+    "rule": "1.14.0: a friendly unit is no listed add"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\tif v.addWeight != nil {\n\t\tcounts",
+    "new": "\tif true {\n\t\tif v.addWeight == nil {\n\t\t\tv.addWeight = integer(1)\n\t\t}\n\t\tcounts",
+    "killed_by": "TestNoListChangesNothing",
+    "rule": "1.14.0: without a list no new counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if all[e.InfoUnit] != nil && !spirit[e.InfoUnit] {",
+    "new": "if all[e.InfoUnit] != nil {",
+    "killed_by": "TestSpiritManaIsNotHis",
+    "rule": "1.14.0: the spirit's mana is not his"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "!spirit[e.InfoUnit] && provesLife",
+    "new": "provesLife",
+    "killed_by": "TestSpiritDeathIsOneHarm",
+    "rule": "1.14.0: a spirit's health proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "living := without(v.alive, asSpirit)",
+    "new": "living := v.alive",
+    "killed_by": "TestSpiritManaIsNotHis",
+    "rule": "1.14.0: time as a spirit is not time alive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tfrom = k\n\t}\n\treturn outs",
+    "new": "\t\tfrom = k\n\t\tbreak\n\t}\n\treturn outs",
+    "killed_by": "TestSecondDeathNeverEasesActivity",
+    "rule": "1.14.0: one comparison for each death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "(len(episodes) == 0 || usedIn(m.uses, living[1:]))",
+    "new": "len(episodes) == 0",
+    "killed_by": "TestLaterPotionKeepsTheMiss",
+    "rule": "1.14.0: a potion after the revival keeps the miss"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "(len(episodes) == 0 || usedIn(m.uses, living[1:]))",
+    "new": "true",
+    "killed_by": "TestLaterPotionKeepsTheMiss",
+    "rule": "1.14.0: still dry without a potion is one miss, not two"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "(e.HP.V <= 0 || spirit[i])",
+    "new": "(e.HP.V <= 0 || spirit[i] && false)",
+    "killed_by": "TestSpiritHealthNeverEasesActivity",
+    "rule": "1.14.0: the spirit's health does not heal his wound"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": " || f.Boss && strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
+    "new": "",
+    "killed_by": "TestOutputGuardCountsVehicles",
+    "rule": "1.14.0: a hostile Vehicle counts in the guard"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\"Vehicle-\")) && e.Dst.Flags&0x10 == 0",
+    "new": "\"Vehicle-\"))",
+    "killed_by": "TestOutputGuardCountsVehicles",
+    "rule": "1.14.0: a friendly Vehicle does not"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "|| f.Boss && strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
+    "new": "|| strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
+    "killed_by": "TestTrashOutputLeavesVehiclesOut",
+    "rule": "1.14.0: a Vehicle on trash counts for nothing, as before"
   }
 ]
