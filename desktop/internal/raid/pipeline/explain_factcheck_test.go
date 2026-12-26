@@ -30,7 +30,7 @@ func TestFactcheckNoGenericCoaching(t *testing.T) {
 	in.Night.Fights[0].Parts[4] = part("preparation", 0, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 0))
 	in.Summary.Parts["preparation"] = rat(0)
 	_, next := explainShown(in)
-	if !reflect.DeepEqual(next, []string{"Prepare: enchant back (−1.9 points on Preparation)"}) {
+	if !reflect.DeepEqual(next, []string{"Prepare: enchant back (−1.5 points)"}) {
 		t.Fatalf("next %q", next)
 	}
 }

@@ -269,7 +269,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		explain, splits, err := pipeline.NightExplanations(run, scores, v.deathViews, v.avoid, v.night.Dropped(), c, result.BreakdownReady)
+		explain, splits, err := pipeline.NightExplanations(run, scores, v.deathViews, v.avoid, v.night.Dropped(), c, result.BreakdownReady, v.night.Cost)
 		if err != nil {
 			return nil, ErrProtocol
 		}

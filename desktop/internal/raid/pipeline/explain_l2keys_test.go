@@ -23,7 +23,6 @@ func TestExplainAvoidableUsesAdmittedPerAbilityKeys(t *testing.T) {
 	in.Summary.Parts = map[string]*big.Rat{"mechanics": rat(900)}
 	in.Deaths = nil
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 5, Damage: 9000}}
-	in.DamageTaken = 50000
 	why, next := explainShown(in)
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "avoidable: 2 hits of Boiling Water (20% of max health taken)") {
 		t.Fatalf("mechanics line %q", l)

@@ -69,10 +69,14 @@ MUTANTS = [
     ("prep-sweep-delete-on-lstat-error", "internal/raid/upload/raw.go", [("\tif err != nil {\n\t\treturn nil, errReceiptUnreadable\n\t}\n\tif !st.Mode().IsRegular()", "\tif err != nil {\n\t\treturn nil, errReceiptForeign\n\t}\n\tif !st.Mode().IsRegular()")], "./internal/raid/upload", "TestReadReceiptLstatErrorIsUnreadable"),
     ("prep-sweep-unlisted-state-folder-sweeps", "internal/raid/upload/prep.go", [("\treceipts, err := os.ReadDir(m.dir)\n\tif err != nil {\n\t\treturn\n\t}", "\treceipts, err := os.ReadDir(m.dir)\n\tif err != nil {\n\t\terr = nil\n\t}")], "./internal/raid/upload", "TestPrepSweepKeepsCopiesWhenTheStateFolderCannotBeListed"),
     ("upload-total-excludes-extras", "internal/raid/upload/pack.go", [("\t\tcompressed += desc.Bytes\n", "\t\tif i <= len(m.Fights) {\n\t\t\tcompressed += desc.Bytes\n\t\t}\n")], "./internal/raid/upload", "TestBrowsePackTotalIsTheWholePackMeasure"),
-    # The one avoidable fix compares the carrier splash with the ability with
-    # the most weighted hits over every listed one; taking the first (most
-    # damage) instead names the wrong ability.
-    ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n", "\t\t\t\tbetter = false && (c > 0 || c == 0 && n < pick)\n")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
+    # The one avoidable fix is the cause that cost the night most; equal costs
+    # fall to more damage, then more hits, then the lowest spell id. One mutant
+    # per step. The id step is reversed, not removed: without it a full tie
+    # keeps the map's random order, so the test would catch it only sometimes.
+    ("explain-avoid-pick-cost-ignored", "internal/raid/pipeline/explain.go", [("cmp.Compare(b.cost, a.cost), ", "")], "./internal/raid/pipeline", "TestAdvicePicksByCostThenDamageHitsAndSpellID"),
+    ("explain-avoid-pick-damage-ignored", "internal/raid/pipeline/explain.go", [("cmp.Compare(b.damage, a.damage), ", "")], "./internal/raid/pipeline", "TestAdvicePicksByCostThenDamageHitsAndSpellID"),
+    ("explain-avoid-pick-hits-ignored", "internal/raid/pipeline/explain.go", [("cmp.Compare(b.hit, a.hit), ", "")], "./internal/raid/pipeline", "TestAdvicePicksByCostThenDamageHitsAndSpellID"),
+    ("explain-avoid-pick-highest-id", "internal/raid/pipeline/explain.go", [("cmp.Compare(a.id, b.id)", "cmp.Compare(b.id, a.id)")], "./internal/raid/pipeline", "TestAdvicePicksByCostThenDamageHitsAndSpellID"),
     ("explain-app-omitted", "internal/raid/pipeline/page.go", [("result.Input{Explain: b.explain, ", "result.Input{Explain: nil, ")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
     ("explain-next-dropped", RESULT+"projection.go", [("\"next\": stringsArray(next)", "\"next\": stringsArray(nil)")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
     ("explain-not-projected", RESULT+"projection.go", [("if len(why)+len(next) > 0 {", "if false {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),

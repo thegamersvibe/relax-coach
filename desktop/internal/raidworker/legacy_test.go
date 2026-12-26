@@ -149,7 +149,8 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 		for _, f := range run.Fights {
 			dropped.Fight(f, deaths)
 		}
-		explain, splits, err := pipeline.NightExplanations(run, scores, deathViews, avoid, dropped.Dropped(), c, result.BreakdownReady)
+		dropped.Result() // the advice asks this night for its costs
+		explain, splits, err := pipeline.NightExplanations(run, scores, deathViews, avoid, dropped.Dropped(), c, result.BreakdownReady, dropped.Cost)
 		if err != nil {
 			return nil, ErrProtocol
 		}

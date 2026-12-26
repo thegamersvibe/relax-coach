@@ -132,6 +132,8 @@ func (n *Night) finishSurvival() {
 			}
 			fs.UnrankedReason = coreReason(fs, c)
 			n.out[h.i].Fights[h.row] = fs
+			kept := &n.costRows[h.i][h.row]
+			kept.fs, kept.parts, kept.mech, kept.coverage = fs, parts, in, coverage
 			n.includeRow(h.i, h.f, fs, coverage)
 			continue
 		}

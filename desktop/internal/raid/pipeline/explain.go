@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -28,22 +29,27 @@ type AvoidHits struct{ Hits, Damage int64 }
 
 // ExplainInput is one player's night as the engine scored it.
 type ExplainInput struct {
-	Night       model.NightScore
-	Summary     score.NightSummary
-	Fights      map[string]model.Fight
-	Deaths      []DeathView          // this player's death rows
-	Avoidable   map[string]AvoidHits // this player's avoidable hits by ability
-	DamageTaken int64                // this player's effective damage taken, same fights
-	AvoidRoles  map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
-	Config      cfg.Config
-	RunKind     model.RunKind // the run's label (fights.Run.Kind), as the night was scored with
-	MeleeCells  bool          // the tank survival switch the night was scored with (Night.IncludeMeleeCells)
+	Night      model.NightScore
+	Summary    score.NightSummary
+	Fights     map[string]model.Fight
+	Deaths     []DeathView          // this player's death rows
+	Avoidable  map[string]AvoidHits // this player's avoidable hits by ability
+	AvoidRoles map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
+	Config     cfg.Config
+	RunKind    model.RunKind // the run's label (fights.Run.Kind), as the night was scored with
+	MeleeCells bool          // the tank survival switch the night was scored with (Night.IncludeMeleeCells)
 	// Swings is boss melee per boss pull and target, counted while each pull
 	// held its events (AvoidTally.Swings): fight id -> unit id -> counts.
 	Swings map[string]map[string]*swingFacts
 	// dropped is the night's dropped pulls (not serialized): the card's pull
 	// numbers count the night's boss pulls without them (COMPILED D32).
 	dropped []model.DroppedPull
+	// Cost asks the scorer how many tenths higher the night score would be
+	// without a mistake (score.Night.Cost). Nil: no next-raid fix.
+	Cost func(score.Mistake) model.Opt `json:"-"`
+	// naming is the pulls whose spelling of an ability the lines use first:
+	// the counted ones that weigh in the night score.
+	naming map[string]model.Fight
 }
 
 // RaidSummaryView is the night's raid-wide summary.
@@ -282,8 +288,8 @@ func ratPct(v *big.Rat) string {
 	return new(big.Rat).Mul(v, big.NewRat(100, 1)).FloatString(0) + "%"
 }
 
-// minAdviceLoss is the smallest weighted loss (points) worth a next-raid line.
-var minAdviceLoss = big.NewRat(1, 1)
+// minAdviceTenths is the smallest cost worth a next-raid line: one point.
+const minAdviceTenths = tenthsPerPoint
 
 // ratPct1 is ratPct with one decimal, for two values that round equal.
 func ratPct1(v *big.Rat) string {
@@ -341,12 +347,6 @@ type partEvidence struct {
 	// fix choice reads. A pull that lost no avoidable points drives no fix;
 	// its hits stay in the factual tally (sum).
 	driver map[string]int64
-	// weighted is driver's hits and damage times the ability's officer weight
-	// (cfg.AvoidableAdjustment; 1 built in) and the pull's share of the night
-	// (pullShares), keyed as the counts (avoidable_spell_<id>_hits and
-	// _damage, carrier_splash_hits): the fix choice weighs what each charge
-	// cost.
-	weighted map[string]*big.Rat
 }
 
 // avoidableKey names the avoidable part's evidence counts, read only from
@@ -360,13 +360,21 @@ func avoidableKey(k string) bool {
 // bags: the night value is the largest snapshot.
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
+// bagShort names the snapshots whose absence costs points. None on one pull
+// stays none for the night: that pull was charged, and bags filled later do
+// not take it back.
+var bagShort = map[string]bool{"potion_count": true, "food_count": true}
+
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), bossOwn: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, medianMs: new(big.Rat), bossOwn: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
-	shares := pullShares(in, name, counted)
+	moves := weighs(in, counted)
 	for _, fs := range in.Night.Fights {
 		if counted[fs.FightID] == nil {
 			continue // not in the score: never in the explanation
+		}
+		if name == "preparation" && !moves[fs.FightID] {
+			continue // a pull of weight 0 cost nothing: its missing items are no advice
 		}
 		for _, p := range fs.Parts {
 			if p.Name == name && p.OutputNotApplicable() {
@@ -382,17 +390,7 @@ func gather(in ExplainInput, name string) partEvidence {
 			f := in.Fights[fs.FightID]
 			avoidMeasured := c["measured.avoidable"] == 1
 			// a pull of weight 0 cost the night nothing: it never picks the advice
-			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths && counted[fs.FightID].Sign() > 0
-			if share := shares[fs.FightID]; avoidLost && share != nil {
-				pull := map[string]*big.Rat{}
-				weighAvoidable(in, f.EncounterID, c, pull)
-				for k, w := range pull {
-					if e.weighted[k] == nil {
-						e.weighted[k] = new(big.Rat)
-					}
-					e.weighted[k].Add(e.weighted[k], w.Mul(w, share))
-				}
-			}
+			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths && moves[fs.FightID]
 			for k, v := range c {
 				if avoidableKey(k) && !avoidMeasured {
 					continue
@@ -400,8 +398,10 @@ func gather(in ExplainInput, name string) partEvidence {
 				if avoidLost && avoidableKey(k) {
 					e.driver[k] += v
 				}
-				if bagSnapshot[k] {
-					e.sum[k] = max(e.sum[k], v) // the same bag each fight: never a sum
+				if had, seen := e.sum[k]; seen && bagShort[k] && min(had, v) == 0 {
+					e.sum[k] = 0
+				} else if bagSnapshot[k] {
+					e.sum[k] = max(had, v) // the same bag each fight: never a sum
 				} else {
 					e.sum[k] += v
 				}
@@ -476,78 +476,6 @@ func gather(in ExplainInput, name string) partEvidence {
 	return e
 }
 
-// weighAvoidable adds one measured fight's avoidable hits and damage times
-// their officer weight: per ability its own weight, per carrier aura the weight
-// of the carrier mechanic holding it (all carrier splash hits at 1 when the
-// fight has no per-aura keys).
-func weighAvoidable(in ExplainInput, encounter int64, c map[string]int64, out map[string]*big.Rat) {
-	add := func(key string, n int64, weight float64) {
-		if out[key] == nil {
-			out[key] = new(big.Rat)
-		}
-		// The weight's decimal spelling, as the scorer reads it (score
-		// decimal): 10 hits at 0.1 weigh exactly 1.
-		w, _ := new(big.Rat).SetString(strconv.FormatFloat(weight, 'f', -1, 64))
-		out[key].Add(out[key], w.Mul(w, big.NewRat(n, 1)))
-	}
-	rule, _ := in.Config.Encounter(encounter)
-	aura := false
-	for k, v := range c {
-		if v <= 0 {
-			continue
-		}
-		if rest, ok := strings.CutPrefix(k, "avoidable_spell_"); ok {
-			if idText, ok := strings.CutSuffix(rest, "_hits"); ok {
-				if id, err := strconv.ParseInt(idText, 10, 64); err == nil {
-					w, _ := in.Config.AvoidableAdjustment(encounter, id)
-					add(k, v, w)
-					damage := "avoidable_spell_" + idText + "_damage"
-					add(damage, c[damage], w)
-				}
-			}
-			continue
-		}
-		rest, ok := strings.CutPrefix(k, "carrier_aura_")
-		idText, isHits := strings.CutSuffix(rest, "_hits")
-		auraID, err := strconv.ParseInt(idText, 10, 64)
-		if !ok || !isHits || err != nil {
-			continue
-		}
-		aura = true
-		w := 1.0
-		for _, m := range rule.Mechanics {
-			if m.Charge == cfg.ChargeCarrier && m.CarrierAura == auraID {
-				w, _ = in.Config.AvoidableAdjustment(encounter, m.Spell.ID)
-				break
-			}
-		}
-		add("carrier_splash_hits", v, w)
-	}
-	if n := c["carrier_splash_hits"]; !aura && n > 0 {
-		add("carrier_splash_hits", n, 1)
-	}
-}
-
-// weightedAvoidable is a name's weighted admitted hits ("_hits") or damage
-// ("_damage") over its ability ids (partEvidence.weighted); nil when no weight
-// was recorded (the flat tally).
-func weightedAvoidable(in ExplainInput, e partEvidence, name, kind string) *big.Rat {
-	var out *big.Rat
-	for k, w := range e.weighted {
-		rest, ok := strings.CutPrefix(k, "avoidable_spell_")
-		idText, isKind := strings.CutSuffix(rest, kind)
-		id, err := strconv.ParseInt(idText, 10, 64)
-		if !ok || !isKind || err != nil || avoidName(in, id, idText) != name {
-			continue
-		}
-		if out == nil {
-			out = new(big.Rat)
-		}
-		out.Add(out, w)
-	}
-	return out
-}
-
 func peers(e partEvidence, noun string) string { return peerRange(e.peersMin, e.peersMax, noun) }
 
 func peerRange(lo, hi int64, noun string) string {
@@ -572,6 +500,22 @@ func countedFights(in ExplainInput) (map[string]*big.Rat, bool) {
 		all = append(all, f)
 	}
 	return score.NightContributing(in.RunKind, all, in.Night, in.Summary.Role, in.Config)
+}
+
+// weighs is the counted pulls that move the night score: not one of weight 0,
+// and not trash beside a boss pull when the rules give trash no share.
+func weighs(in ExplainInput, counted map[string]*big.Rat) map[string]bool {
+	out, boss := map[string]bool{}, false
+	for id, w := range counted {
+		out[id] = w.Sign() > 0
+		boss = boss || out[id] && in.Fights[id].Boss
+	}
+	if boss && in.Config.Scoring.Night.TrashShare == 0 {
+		for id := range out {
+			out[id] = out[id] && in.Fights[id].Boss
+		}
+	}
+	return out
 }
 
 // admittedRules reports scoring rules (1.8.0 and later) whose scorer writes
@@ -616,26 +560,29 @@ func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidH
 
 // avoidName is an ability's name from the night's encounter rules, or
 // "spell <id>". One id has one name: when two encounters spell it differently,
-// the lowest encounter id's.
+// the lowest encounter id's among the pulls that weigh in the score (naming),
+// else among all pulls.
 func avoidName(in ExplainInput, id int64, idText string) string {
-	name, from := "", int64(0)
-	for _, f := range in.Fights {
-		if name != "" && f.EncounterID >= from {
-			continue
-		}
-		if rule, ok := in.Config.Encounter(f.EncounterID); ok {
-			for _, m := range rule.Mechanics {
-				if m.Spell.ID == id && m.Spell.Name != "" {
-					name, from = m.Spell.Name, f.EncounterID
-					break
+	for _, fights := range []map[string]model.Fight{in.naming, in.Fights} {
+		name, from := "", int64(0)
+		for _, f := range fights {
+			if name != "" && f.EncounterID >= from {
+				continue
+			}
+			if rule, ok := in.Config.Encounter(f.EncounterID); ok {
+				for _, m := range rule.Mechanics {
+					if m.Spell.ID == id && m.Spell.Name != "" {
+						name, from = m.Spell.Name, f.EncounterID
+						break
+					}
 				}
 			}
 		}
+		if name != "" {
+			return name
+		}
 	}
-	if name == "" {
-		return "spell " + idText
-	}
-	return name
+	return "spell " + idText
 }
 
 // carrierHits is the charged carrier splash total, or the sum of the
@@ -665,113 +612,6 @@ func ownAvoidable(in ExplainInput) map[string]AvoidHits {
 		out[n] = h
 	}
 	return out
-}
-
-// measuredTotal is the summed weight of the measures a part row scored.
-func measuredTotal(in ExplainInput, part string, c map[string]int64) *big.Rat {
-	total := new(big.Rat)
-	for m, w := range rowWeights(in, part, c) {
-		if c["measured."+m] == 1 && w > 0 {
-			total.Add(total, new(big.Rat).SetFloat64(w))
-		}
-	}
-	return total
-}
-
-// pullShares is what each counted pull that scored the part weighs in it over
-// the night, joined as in the night's part table: its weight as scored (farm
-// cap included) within the bosses or the trash, and the two groups at the
-// night's shares.
-//
-// Known limit: on a pull where fewer parts apply (an off-tank pull has no
-// output or activity), mechanics is a larger share of the pull's score, so a
-// mistake there costs the night more than this weight says. Multiplying by
-// the pull's coverage would not fix that: the measured parts cancel out in the
-// night's sum, and the advice can then name the cheaper mistake.
-func pullShares(in ExplainInput, part string, counted map[string]*big.Rat) map[string]*big.Rat {
-	shares := map[string]*big.Rat{}
-	var boss, trash big.Rat // the groups' summed weights
-	for _, fs := range in.Night.Fights {
-		pull := counted[fs.FightID]
-		if pull == nil {
-			continue
-		}
-		for _, p := range fs.Parts {
-			if p.Name != part || !p.Tenths.Present || measuredTotal(in, part, p.Evidence.Counts).Sign() == 0 {
-				continue
-			}
-			shares[fs.FightID] = new(big.Rat).Set(pull)
-			if in.Fights[fs.FightID].Boss {
-				boss.Add(&boss, pull)
-			} else {
-				trash.Add(&trash, pull)
-			}
-		}
-	}
-	bossShare, trashShare := groupShares(boss.Sign() > 0, trash.Sign() > 0, in.Config)
-	for id, w := range shares {
-		group, share := &trash, trashShare
-		if in.Fights[id].Boss {
-			group, share = &boss, bossShare
-		}
-		if group.Sign() > 0 { // else every pull of the group weighs 0
-			w.Mul(w, share).Quo(w, group)
-		}
-	}
-	return shares
-}
-
-// causeShare is one measure's share of a part's lost points over the night
-// role's counted fights: per fight, each measured measure loses its weight
-// times its missing tenths, over the fight's measured weight (the score's
-// makePart rule), each fight at its share of the night (pullShares). nil when
-// the part lost nothing.
-func causeShare(in ExplainInput, part, measure string) *big.Rat {
-	num, den := new(big.Rat), new(big.Rat)
-	counted, _ := countedFights(in)
-	shares := pullShares(in, part, counted)
-	for _, fs := range in.Night.Fights {
-		share := shares[fs.FightID]
-		if share == nil {
-			continue
-		}
-		for _, p := range fs.Parts {
-			if p.Name != part || !p.Tenths.Present {
-				continue
-			}
-			c := p.Evidence.Counts
-			total := measuredTotal(in, part, c)
-			for m, w := range rowWeights(in, part, c) {
-				if c["measured."+m] != 1 || w <= 0 {
-					continue
-				}
-				l := new(big.Rat).SetFloat64(w)
-				l.Mul(l, big.NewRat(max(int64(0), fullTenths-c["points_tenths."+m]), 1))
-				l.Quo(l, total).Mul(l, share)
-				den.Add(den, l)
-				if m == measure {
-					num.Add(num, l)
-				}
-			}
-		}
-	}
-	if den.Sign() == 0 {
-		return nil
-	}
-	return num.Quo(num, den)
-}
-
-// rowWeights is the split the scorer combined this part row with. A W3 tank
-// row (score/tank_survival.go: a scored boss_avoided or boss_crit_crush
-// measure) uses scoring.tank_survival's mechanics weights; the measures the
-// row did not score drop out in causeShare, which spreads their weight as
-// survivalWeights does. Every other row uses measure_weights.
-func rowWeights(in ExplainInput, part string, c map[string]int64) map[string]float64 {
-	ts := in.Config.Scoring.TankSurvival
-	if part == "mechanics" && ts != nil && (c["measured.boss_avoided"] == 1 || c["measured.boss_crit_crush"] == 1) {
-		return ts.MechanicsWeights
-	}
-	return in.Config.Scoring.MeasureWeights[part]
 }
 
 // killers lists the player's killing abilities, most frequent first.
@@ -819,14 +659,23 @@ func avoidOrder(a map[string]AvoidHits) []string {
 	return names
 }
 
-// fixOption is a concrete next-raid change and the measure whose lost
-// points it addresses ("" when the whole part's loss is player-controllable,
-// as for preparation).
+// fixOption is a concrete next-raid change and the mistake it takes out of the
+// night. The scorer prices the mistake (ExplainInput.Cost).
 type fixOption struct {
-	measure, text string
+	text string
 	// charged: a counted, player-caused event (a charged carrier splash) is
 	// advised whenever it lost points, even under the one-point floor.
 	charged bool
+	mistake score.Mistake
+}
+
+// cost is what the night score gains without m, in tenths; 0 when the scorer
+// names no gain.
+func (in ExplainInput) cost(m score.Mistake) int64 {
+	if in.Cost == nil {
+		return 0
+	}
+	return max(0, in.Cost(m).V)
 }
 
 type explained struct {
@@ -837,7 +686,7 @@ type explained struct {
 }
 
 // ExplainPlayer returns one plain line per score part plus a wipes line, and
-// the top one or two next-raid fixes picked by the largest weighted loss.
+// the top one or two next-raid fixes, the costliest mistakes first.
 // ExplainPlayer renders a player's Why lines and Next-raid fixes. A part's
 // pooled night comparison is not an explanation of its points (the points
 // come from per-pull scores), so no part line is rendered: the part's number
@@ -861,6 +710,13 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 			}
 		}
 		return nil, nil, nil // no scored role: the unranked reason says why
+	}
+	counted, _ := countedFights(in)
+	in.naming = map[string]model.Fight{}
+	for id, moves := range weighs(in, counted) {
+		if moves {
+			in.naming[id] = in.Fights[id]
+		}
 	}
 	losses := healerLosses(in)
 	weights := explainWeights(in.Config, s.Role)
@@ -918,35 +774,22 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		why = append(why, line)
 	}
 	why = append(why, tankSwingLines(in)...)
-	// Next raid: only measured, player-controllable causes, ranked by the
-	// points their own cause lost (a measure's share of its part's loss).
+	// Next raid: only measured, player-controllable causes, ranked by what
+	// the night score would gain without each.
 	type candidate struct {
-		loss *big.Rat
+		cost int64
 		text string
 	}
 	var cands []candidate
 	for _, r := range rows {
-		l := r.loss.FloatString(1)
 		for _, f := range r.fixes {
-			c := candidate{loss: r.loss, text: f.text + " (−" + l + " points on " + partTitle(r.name) + ")"}
-			if f.measure != "" {
-				share := causeShare(in, r.name, f.measure)
-				if share == nil {
-					continue
-				}
-				c.loss = new(big.Rat).Mul(r.loss, share)
-				if share.Cmp(big.NewRat(1, 1)) < 0 {
-					// No per-cause figure: the share ranks the causes, it is
-					// not a published split of the part's loss.
-					c.text = f.text + " (a cause of the −" + l + " points on " + partTitle(r.name) + ")"
-				}
-			}
-			if c.loss.Cmp(minAdviceLoss) >= 0 || f.charged && c.loss.FloatString(1) != "0.0" {
-				cands = append(cands, c)
+			cost := in.cost(f.mistake)
+			if cost >= minAdviceTenths || f.charged && cost > 0 {
+				cands = append(cands, candidate{cost, f.text + " (−" + big.NewRat(cost, tenthsPerPoint).FloatString(1) + " points)"})
 			}
 		}
 	}
-	sort.SliceStable(cands, func(i, j int) bool { return cands[i].loss.Cmp(cands[j].loss) > 0 })
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].cost > cands[j].cost })
 	for _, c := range cands {
 		if len(next) == 2 {
 			break
@@ -1303,7 +1146,7 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		}
 		var fix []fixOption
 		if len(fixes) > 0 {
-			fix = []fixOption{{"", "Prepare: " + strings.Join(fixes, "; "), false}}
+			fix = []fixOption{{"Prepare: " + strings.Join(fixes, "; "), false, score.Mistake{Prep: true}}}
 		}
 		return strings.Join(parts, "; "), fix
 	}
@@ -1350,65 +1193,14 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		if splash > 0 {
 			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
-		// One avoidable fix, as on the release base: the labelled ability
-		// that did the most damage (then most hits, then name) against the
-		// charged carrier splash, whichever has more hits (both draw on the
-		// same measure). An ability that did no damage never drives it.
-		// Damage and hits count at the pull's share of the night and the
-		// ability's officer weight (1 built in): hits on capped farm wipes
-		// or trash weigh what they cost.
-		// Only pulls that lost avoidable points drive it (e.driver); the
-		// line names the night's factual hits. The flat tally (rules before
-		// 1.8.0) has no per-pull split and drives as before.
-		drv, dsplash := mine, carrierHits(e.driver)
-		if admitted {
-			drv, _ = admittedAvoidable(in, e.driver)
-		}
-		splashW, pick, topW, topD, weighted := big.NewRat(dsplash, 1), "", (*big.Rat)(nil), (*big.Rat)(nil), false
-		for _, n := range avoidOrder(drv) {
-			if drv[n].Damage <= 0 {
-				continue
-			}
-			w, d, ok := big.NewRat(drv[n].Hits, 1), big.NewRat(drv[n].Damage, 1), false
-			if wh := weightedAvoidable(in, e, n, "_hits"); admitted && wh != nil {
-				d = weightedAvoidable(in, e, n, "_damage")
-				w, ok = wh, true
-			}
-			// most weighted damage, then most weighted hits, then name
-			better := pick == ""
-			if !better {
-				c := d.Cmp(topD)
-				if c == 0 {
-					c = w.Cmp(topW)
-				}
-				better = c > 0 || c == 0 && n < pick
-			}
-			if better {
-				pick, topW, topD, weighted = n, w, d, ok
-			}
-		}
-		if weighted {
-			if sw := e.weighted["carrier_splash_hits"]; sw != nil {
-				splashW = sw
-			}
-		}
-		if dsplash > 0 && (pick == "" || splashW.Cmp(topW) >= 0) {
-			options = append(options, fixOption{"avoidable", "Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true})
-		} else if pick != "" {
-			top := mine[pick]
-			fix := "Move out of " + pick + ": " + plural(top.Hits, "hit", "hits")
-			if in.DamageTaken > 0 && !admitted { // the tally's damage taken spans the same pulls as its hits
-				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
-			}
-			options = append(options, fixOption{"avoidable", fix, false})
-		}
+		options = append(options, avoidableFix(in, e, mine, splash)...)
 	}
 	// A bare count of boss melee swings taken has no consequence of its own
 	// (factcheck rule 1); an aggro episode is a player-controllable event.
 	if e.measured["boss_swings"] && c["aggro_episodes"] > 0 {
 		label := plural(c["aggro_episodes"], "aggro episode", "aggro episodes")
 		parts = append(parts, label)
-		options = append(options, fixOption{"boss_swings", "Stay off the boss's threat: " + label, false})
+		options = append(options, fixOption{"Stay off the boss's threat: " + label, false, score.Mistake{Aggro: true}})
 	}
 	return strings.Join(parts, "; "), options
 }
@@ -1544,4 +1336,88 @@ func RaidAvoidable(t AvoidTally, nightRoles map[string]string) map[string]AvoidH
 		}
 	}
 	return out
+}
+
+// avoidCause is one thing that took the player's avoidable points: an ability
+// (every spell id that shares its name) or the carrier splash charged to him.
+type avoidCause struct {
+	name              string
+	fix               fixOption
+	cost, damage, hit int64
+	id                int64 // the lowest spell id
+}
+
+// avoidableFix is the one avoidable fix: the cause that cost the night most.
+// Equal costs: more damage, then more hits, then the lowest spell id. Causes
+// can hide each other (the measure stops at 0), so when none alone is worth
+// the floor, it names the smallest group in that order that is. Only pulls that
+// lost avoidable points drive it (e.driver); the line names the night's hits.
+func avoidableFix(in ExplainInput, e partEvidence, mine map[string]AvoidHits, splash int64) []fixOption {
+	byName := map[string]*avoidCause{}
+	for k, hits := range e.driver {
+		rest, isSpell := strings.CutPrefix(k, "avoidable_spell_")
+		idText, isHits := strings.CutSuffix(rest, "_hits")
+		id, err := strconv.ParseInt(idText, 10, 64)
+		if !isSpell || !isHits || err != nil || hits <= 0 {
+			continue
+		}
+		name := avoidName(in, id, idText)
+		a := byName[name]
+		if a == nil {
+			a = &avoidCause{name: name, id: id}
+			byName[name] = a
+		}
+		a.fix.mistake.Spells = append(a.fix.mistake.Spells, id)
+		a.id, a.hit, a.damage = min(a.id, id), a.hit+hits, a.damage+e.driver["avoidable_spell_"+idText+"_damage"]
+	}
+	var causes []avoidCause
+	for name, a := range byName {
+		if a.damage > 0 { // an ability that did no damage cost nothing
+			a.fix.text = "Move out of " + name + ": " + plural(mine[name].Hits, "hit", "hits")
+			causes = append(causes, *a)
+		}
+	}
+	if n := carrierHits(e.driver); n > 0 {
+		causes = append(causes, avoidCause{name: "carrier splash", hit: n, fix: fixOption{"Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true, score.Mistake{Splash: true}}})
+	}
+	if len(causes) == 0 {
+		return nil
+	}
+	for i := range causes {
+		causes[i].cost = in.cost(causes[i].fix.mistake)
+	}
+	slices.SortFunc(causes, func(a, b avoidCause) int {
+		return cmp.Or(cmp.Compare(b.cost, a.cost), cmp.Compare(b.damage, a.damage), cmp.Compare(b.hit, a.hit), cmp.Compare(a.id, b.id))
+	})
+	if causes[0].cost >= minAdviceTenths {
+		return []fixOption{causes[0].fix}
+	}
+	together := func(group []avoidCause) fixOption {
+		var names []string
+		var m score.Mistake
+		for _, a := range group {
+			names = append(names, a.name)
+			m.Spells, m.Splash = append(m.Spells, a.fix.mistake.Spells...), m.Splash || a.fix.mistake.Splash
+		}
+		return fixOption{"Avoid all of these: " + strings.Join(names, ", "), false, m}
+	}
+	enough := func(group []avoidCause) bool { return in.cost(together(group).mistake) >= minAdviceTenths }
+	for n := 2; n <= len(causes); n++ {
+		group := causes[:n]
+		if !enough(group) {
+			continue
+		}
+		for i := n - 1; i >= 0; i-- { // leave out who is not needed
+			if fewer := slices.Delete(slices.Clone(group), i, i+1); enough(fewer) {
+				group = fewer
+			}
+		}
+		return []fixOption{together(group)}
+	}
+	for _, a := range causes {
+		if a.fix.charged && a.cost > 0 {
+			return []fixOption{a.fix}
+		}
+	}
+	return nil // nothing here is worth a line
 }

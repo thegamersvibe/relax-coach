@@ -46,13 +46,17 @@ func adviceDeath(id string, off int64) model.Death {
 
 // adviceFor scores the night and returns the first player's night score, his
 // Mechanics points and his next-raid advice.
-func adviceFor(t *testing.T, c cfg.Config, fs []model.Fight, ds []model.Death) (night model.Opt, mechanics string, next []string) {
+func adviceFor(t *testing.T, c cfg.Config, fs []model.Fight, ds []model.Death, reports ...model.PrepReport) (night model.Opt, mechanics string, next []string) {
 	t.Helper()
 	byID := map[string]model.Fight{}
 	for _, f := range fs {
 		byID[f.ID] = f
 	}
-	for _, ns := range score.Score(fs, ds, nil, c) {
+	n := score.NewNight(model.RunRaid, fs, reports, c)
+	for _, f := range fs {
+		n.Fight(f, ds)
+	}
+	for _, ns := range n.Result() {
 		if ns.PlayerID != fbP(1).ID {
 			continue
 		}
@@ -63,7 +67,7 @@ func adviceFor(t *testing.T, c cfg.Config, fs []model.Fight, ds []model.Death) (
 		if sum.Parts["mechanics"] == nil {
 			t.Fatal("mechanics not measured")
 		}
-		_, next = pipeline.ExplainPlayer(pipeline.ExplainInput{Night: ns, Summary: sum, Fights: byID, Config: c, RunKind: model.RunRaid})
+		_, next = pipeline.ExplainPlayer(pipeline.ExplainInput{Night: ns, Summary: sum, Fights: byID, Config: c, RunKind: model.RunRaid, Cost: func(m score.Mistake) model.Opt { return n.Cost(ns.PlayerID, m) }})
 		return ns.Tenths, sum.Parts["mechanics"].FloatString(1), next
 	}
 	t.Fatal("player not scored")

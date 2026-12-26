@@ -141,8 +141,9 @@ Adds that have to die:
 - Council of Thorns (3347) is entered with its four bosses and their Treants, so
   it has Output for the first time. Encounters-enabled 1.9.0 lists adds on nine
   bosses; each entry names its evidence.
-- The guard: our own comparison gives no Output on a boss pull where less than
-  10% of the damage dealers' damage hit the boss or a listed add. Listed adds
+- The guard: our own comparison gives only healers an Output (rated by their
+  healing) on a boss pull where less than 10% of the damage dealers' damage hit
+  the boss or a listed add. Listed adds
   count in full here, not half: the guard asks whether the raid was fighting,
   not what the damage is worth. The total is all their damage to hostile units,
   whether the log calls them `Creature-` or `Vehicle-`.

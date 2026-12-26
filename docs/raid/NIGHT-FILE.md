@@ -582,9 +582,9 @@ to binary-float subtraction for compatibility.
 Only same-role-in-this-fight baselines are available, never spec or history.
 Output and activity need at least two eligible role peers and a positive
 baseline. On a boss pull where less than 10% of the damage dealers' damage hit
-the boss or a listed add (in full), nobody has an Output from this comparison
-(scoring 1.14.0); hostile `Creature-` and `Vehicle-` units both count in the
-total. A tank without tank talents has no public number and is
+the boss or a listed add (in full), only healers have an Output from this
+comparison (scoring 1.14.0): they are rated by their healing. Hostile
+`Creature-` and `Vehicle-` units both count in the total. A tank without tank talents has no public number and is
 compared with our other tanks. Two peers give a provisional part; one gives no relative measure.
 On a raid pull where the player is alive and no other player of his role is
 alive and observed (scoring 1.9.0), an unmeasured output or activity part is

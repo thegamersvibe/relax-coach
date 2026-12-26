@@ -2042,7 +2042,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "value = sub(value, mul(decimal(splash), weightedHits))",
+    "old": "value = sub(value, terms.splash)",
     "new": "value = sub(value, decimal(splash))",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b per hit"
@@ -4278,5 +4278,75 @@
     "new": "|| strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
     "killed_by": "TestTrashOutputLeavesVehiclesOut",
     "rule": "1.14.0: a Vehicle on trash counts for nothing, as before"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "\tfs.Tenths, fs.Coverage, coverage = combine(parts, weights, c)\n",
+    "new": "\t_, _, coverage = combine(parts, weights, c)\n",
+    "killed_by": "TestCostEqualsARescoreWithoutTheHits",
+    "rule": "advice cost: the pull is combined again without the mistake"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "n.farm[r.f.ID], n.runKind, c)",
+    "new": "false, n.runKind, c)",
+    "killed_by": "TestCostEqualsARescoreWithoutTheHits",
+    "rule": "advice cost: a farm wipe keeps its small weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": " || night.role != \"\" && !inNightRole(n.runKind, *r.f, r.fs, night.role)",
+    "new": "",
+    "killed_by": "TestCostOfNothingIsZero",
+    "rule": "advice cost: only the night role's pulls are scored again"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "v = sub(v, mul(a.perMax, div(t, integer(a.maxHP))))",
+    "new": "v = clamp(sub(v, mul(a.perMax, div(t, integer(a.maxHP)))))\n\t\t\tif v.Sign() == 0 {\n\t\t\t\tv = a.start\n\t\t\t}",
+    "killed_by": "TestAdviceNamesTheCostlierAbilityOnMixedPulls",
+    "rule": "advice cost: the sum is clamped, not each ability"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "if p.utility != nil {",
+    "new": "if false {",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "advice cost: Utility is chosen again"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "if a.splash != nil && !m.Splash {",
+    "new": "if a.splash != nil {",
+    "killed_by": "TestCostEqualsARescoreWithoutTheHits",
+    "rule": "advice cost: the carrier splash can be taken out"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "case x.name == \"boss_swings\" && m.Aggro:",
+    "new": "case false:",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "advice cost: aggro can be taken out"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": " && m.Prep && p.Tenths.Present:",
+    "new": " && false:",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "advice cost: missing preparation can be taken out"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "kept.fs, kept.parts, kept.mech, kept.coverage = fs, parts, in, coverage",
+    "new": "_ = kept",
+    "killed_by": "TestCostOfNothingIsZero",
+    "rule": "advice cost: a tank row that waited for the night value is kept as finished"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "!Counts(n.runKind, *r.f, c) || night.role",
+    "new": "night.role",
+    "killed_by": "TestCostOfNothingIsZero",
+    "rule": "advice cost: under kills only a boss pull with an unknown outcome is not scored again"
   }
 ]

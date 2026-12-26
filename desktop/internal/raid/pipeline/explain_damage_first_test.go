@@ -24,17 +24,15 @@ func oneLosingPullGharalis(t *testing.T, c cfg.Config, spitDamage int) ExplainIn
 	return in
 }
 
-// Review round 4 blocker 1: within a pull that lost avoidable points the
-// built-in fix ranks the abilities by damage first, as the release base does,
-// byte for byte apart from the figure, which is the applied loss since
-// COMPILED D27 (the base's nominal −3.3): 2 Boiling Water hits of 60000 drive
-// the fix, not 6 Rotting Spit hits of 60 or of no damage.
+// Review round 4 blocker 1: when two abilities cost the night the same, the
+// one that did more damage is the fix: 2 Boiling Water hits of 60000, not 6
+// Rotting Spit hits of 60 or of no damage.
 func TestExplainAvoidableDamageFirstWithinALosingPull(t *testing.T) {
-	want := []string{"Move out of Boiling Water: 2 hits (−2.6 points on Mechanics)"}
+	want := []string{"Move out of Boiling Water: 2 hits (−4.0 points)"}
 	for _, dmg := range []int{0, 60} {
 		_, next := explainShown(oneLosingPullGharalis(t, retiredConfig(t), dmg))
 		if !slices.Equal(next, want) {
-			t.Errorf("built in, spit damage %d: next %q, want %q (the release base)", dmg, next, want)
+			t.Errorf("built in, spit damage %d: next %q, want %q", dmg, next, want)
 		}
 	}
 }
