@@ -487,7 +487,15 @@ func manaPart(f model.Fight, v *playerView, all map[string]*playerView, reports 
 			off = append(off, s)
 		}
 	}
-	p := makePartExact("mana", measures, enabledWeights(c.Scoring.MeasureWeights["mana"], func(m string) bool { return manaOff(c, m) }), counts, c)
+	weights := enabledWeights(c.Scoring.MeasureWeights["mana"], func(m string) bool { return manaOff(c, m) })
+	p := makePartExact("mana", measures, weights, counts, c)
+	for i, x := range measures {
+		if x.name == manaDryRecovery && x.value != nil {
+			answered := slices.Clone(measures)
+			answered[i].value = integer(100)
+			p.recovered = makePartExact("mana", answered, weights, map[string]int64{}, c).Tenths
+		}
+	}
 	if text := manaOffText(off); text != "" {
 		p.Evidence.Text = text
 	}
