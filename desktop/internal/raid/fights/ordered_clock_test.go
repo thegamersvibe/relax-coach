@@ -40,7 +40,7 @@ func TestOffChainBossOnASteadyClock(t *testing.T) {
 		{"then an exit at the END's stamp", 1, nil, func(end int64) evs { return evs{outdoorZone(end, 0, 0)} }, false},
 		{"then an exit and an earlier line outside", 1, nil, func(end int64) evs { return evs{outdoorZone(end, 0, 0), info(end - 5000)} }, false},
 		{"then a header", 1, nil, func(end int64) evs { return evs{headerAt(end, headerRaw)} }, false},
-		{"a later pull with a death of the same player", 0, func(end int64) evs { return evs{died(end-20, alia)} }, func(end int64) evs {
+		{"a death in the later pull too", 0, func(end int64) evs { return evs{died(end-20, alia)} }, func(end int64) evs {
 			next := instanceBoss(9, end+quiet, 43, 20)
 			stop := next[len(next)-1]
 			enc := *stop.Enc
@@ -104,6 +104,30 @@ func TestOffChainBossOnASteadyClock(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+// Lines before the run's first pull may be out of order: none of them is a
+// death that counts.
+func TestLinesBeforeTheFirstPullMayStepBack(t *testing.T) {
+	info := func(ms int64) model.Event {
+		return modeltest.At(ms).Info(model.Combatant{PlayerID: alia.ID}).Build()
+	}
+	for _, tc := range []struct {
+		back      int64 // the line right after the START, before it
+		ambiguous bool
+	}{{0, false}, {1, true}} {
+		pull := instanceBoss(8, 60000, 43, 20)
+		end := pull[len(pull)-1]
+		enc := *end.Enc
+		enc.FightMs = model.Some(end.TimeMs - 60000 + 1)
+		end.Enc = &enc
+		es := []model.Event{headerAt(0, headerRaw), info(1001), info(1000), pull[0], info(60000 - tc.back)}
+		es = append(append(es, pull[1:len(pull)-1]...), end)
+		r := build(t, es, params())
+		if len(r.Runs) != 1 || r.Runs[0].AmbiguousClock != tc.ambiguous {
+			t.Errorf("%d ms back after the START: %d runs, want one with ambiguous=%v", tc.back, len(r.Runs), tc.ambiguous)
 		}
 	}
 }

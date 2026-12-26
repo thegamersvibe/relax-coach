@@ -125,7 +125,7 @@ type Run struct {
 	DuplicateEncounterEnds int64
 	// AmbiguousClock: a boss START off the chain that nothing trusted
 	// vouches for has an END agreeing with it after the run's end, and the
-	// run's clock steps back or a player has two death lines in one pull. A
+	// clock of its pulls steps back or a player has two death lines in one. A
 	// quiet stretch before a real pull and a clock spike read the same there,
 	// so the night is not published (it could drop a death or count one
 	// twice).
@@ -375,12 +375,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// TestSpikedStartEndPairCorroboratesNothing.
 	startChained, startSeen, startSpiked := false, false, false
 	var unvouchedMs int64
-	// steppedBack: a line the run read, or the one that ended it, is stamped
-	// before the line it read last. Without one the run ends at or after
-	// every line it read, so a fight length reaching past its end leaves no
-	// death out. diedTwice: a player has two death lines in one pull, and
-	// the second can be a spiked copy of the first
-	// (TestOffChainBossOnASteadyClock).
+	// steppedBack: from the run's first pull on, a line it read, or the one
+	// that ended it, is stamped before the line it read last. Without one the
+	// run ends at or after every line of its pulls, so a fight length reaching
+	// past its end leaves none of them out. Lines before the first pull hold
+	// no death that counts, and the worker's copy opens with buff lines the
+	// source read in an earlier run (TestR162FlasksOutOfOrderBeforeSplit).
+	// diedTwice: a player has two death lines in one pull, and the second can
+	// be a spiked copy of the first (TestOffChainBossOnASteadyClock).
 	steppedBack, diedTwice := false, false
 	died := map[string]bool{} // players with a death line in f
 	var r Run
@@ -676,7 +678,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				return nil
 			}
 		}
-		if enabled && e.TimeMs < lastMs {
+		if enabled && (f != nil || len(r.Fights) > 0) && e.TimeMs < lastMs {
 			steppedBack = true
 		}
 		if e.Kind == model.Header {

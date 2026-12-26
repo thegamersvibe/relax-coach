@@ -1930,17 +1930,31 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if enabled && e.TimeMs < lastMs {",
-    "new": "if enabled && e.TimeMs <= lastMs {",
+    "old": "if enabled && (f != nil || len(r.Fights) > 0) && e.TimeMs < lastMs {",
+    "new": "if enabled && (f != nil || len(r.Fights) > 0) && e.TimeMs <= lastMs {",
     "killed_by": "TestOffChainBossOnASteadyClock",
     "rule": "two lines on one stamp are no step back"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if enabled && e.TimeMs < lastMs {",
-    "new": "if e.TimeMs < lastMs {",
+    "old": "if enabled && (f != nil || len(r.Fights) > 0) && e.TimeMs < lastMs {",
+    "new": "if (f != nil || len(r.Fights) > 0) && e.TimeMs < lastMs {",
     "killed_by": "TestOffChainBossOnASteadyClock",
     "rule": "a line outside says nothing about the run's clock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if enabled && (f != nil || len(r.Fights) > 0) && e.TimeMs < lastMs {",
+    "new": "if enabled && e.TimeMs < lastMs {",
+    "killed_by": "TestLinesBeforeTheFirstPullMayStepBack",
+    "rule": "a step back before the first pull hides no death"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if enabled && (f != nil || len(r.Fights) > 0) && e.TimeMs < lastMs {",
+    "new": "if enabled && len(r.Fights) > 0 && e.TimeMs < lastMs {",
+    "killed_by": "TestLinesBeforeTheFirstPullMayStepBack",
+    "rule": "the first pull's own lines count"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

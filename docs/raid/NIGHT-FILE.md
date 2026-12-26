@@ -96,18 +96,18 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   `pull_gap_ms` before the START shows the START spiked, so nothing vouches. A fight line stamped
   more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
   either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
-  off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
-  END, a quiet stretch before a real pull and a clock spike read the same: the run is not
-  published (the pipeline refuses the night, the worker builds none) when its clock shows a fault:
-  a line it read, or the line that ended it, is stamped before the line it read last, or a player has
-  two death lines in one pull. Without either the run holds every line it read, and a fight length
-  reaching past its end hides none, so it is published (`TestOffChainBossOnASteadyClock`,
-  `TestR162SecondBossKeepsItsClock`). So a run that ends before such an END is never published with
-  a death dropped or counted twice (`TestOffChainStartBoundaries`,
-  `TestQuietStretchBossClockIsAmbiguous`, `TestQuietStretchBossNightIsRefused`,
-  `TestSpikedNeighbourDoesNotVouchForStart`, `TestR162LostTrashDeathIsRefused`,
-  `TestR162DoubledDeathIsRefused`). Still open: when the fight length is exactly the END's stamp
-  minus the START's, the run does not end before that END, and nothing refuses it. A death after a
+  off-chain START that is not shown spiked, its END agrees with it, and the run ends before the
+  START plus the fight length, a quiet stretch before a real pull and a clock spike read the same.
+  The run is then not published (the pipeline refuses the night, the worker builds none) when its
+  clock shows a fault: from its first pull on, a line it read, or the line that ended it, is stamped
+  before the line it read last, or a player has two death lines in one pull. Without either the run
+  ends at or after every line of its pulls, so it is published (`TestOffChainBossOnASteadyClock`,
+  `TestR162SecondBossKeepsItsClock`). So a run that ends before that point is never published with a
+  death line dropped, or with a player's death in a pull counted twice
+  (`TestOffChainStartBoundaries`, `TestQuietStretchBossClockIsAmbiguous`,
+  `TestQuietStretchBossNightIsRefused`, `TestSpikedNeighbourDoesNotVouchForStart`,
+  `TestR162LostTrashDeathIsRefused`, `TestR162DoubledDeathIsRefused`). Still open: when the run ends
+  exactly at the START plus the fight length, or after it, nothing here refuses it. A death after a
   quiet stretch is then dropped when the zone exit is stamped back to the END, and a spiked copy of a
   death inside the pull is counted as a second one.
   Empty instance visits produce no run file; a visit needs at least

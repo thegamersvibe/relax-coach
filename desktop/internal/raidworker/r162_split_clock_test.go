@@ -108,7 +108,8 @@ func TestR162DoubledDeathIsRefused(t *testing.T) {
 
 // A raid's later boss is read as its first: two in Molten Core, then a pull on
 // another map with no zone line between, and the last END is the last line
-// before it. The exact length, a line after the END and one death are controls.
+// before it. The exact length and a line after the END are controls. A player
+// dies once in each boss pull.
 func TestR162SecondBossKeepsItsClock(t *testing.T) {
 	c, pl := d16gConfig(t), tenPlayers()
 	for _, over := range []int64{0, 1, 500} {
@@ -119,15 +120,18 @@ func TestR162SecondBossKeepsItsClock(t *testing.T) {
 					l.header(0)
 					l.genPull(30000, 700001, genPull{instance, 9, 10}, pl, 60000+over)
 					l.genPull(230000, 700002, genPull{instance, 9, 10}, pl, 60000+over)
+					raw := diesInEach(t, l.b.Bytes(), pl[1], 80000, 280000)
+					l.b.Reset()
+					l.b.Write(raw)
 					if after {
 						l.line(290010, "SPELL_AURA_REMOVED", append(append(fixture.Actor(pl[0]), fixture.Actor(pl[0])...), "900999", fixture.Text("Synthetic Buff"), "0x1", "BUFF")...)
 					}
 					l.genPull(430000, 700003, genPull{469, 9, 10}, pl, 60000)
 					l.zone(630000, 0, "Synthetic Outside", 0)
-					raw := l.b.Bytes()
+					raw = l.b.Bytes()
 					runs := unambiguous(analyses(t, raw, c))
-					if len(runs) != 2 || runs[0].Bosses != 2 || runs[1].Bosses != 1 {
-						t.Fatalf("%d nights, want one of two bosses and one of one", len(runs))
+					if len(runs) != 2 || nightDeaths(t, runs[0].Night.Bytes) != 2 || runs[0].Bosses != 2 || runs[1].Bosses != 1 {
+						t.Fatalf("%d nights, want one of two bosses with two deaths and one of one", len(runs))
 					}
 					for i, run := range runs {
 						copied, _ := trimAndReparse(t, raw, run)
@@ -136,6 +140,52 @@ func TestR162SecondBossKeepsItsClock(t *testing.T) {
 						}
 					}
 				})
+			}
+		}
+	}
+}
+
+// diesInEach puts a death line of p before the ENCOUNTER_END after each stamp.
+func diesInEach(t *testing.T, raw []byte, p model.Actor, at ...int64) []byte {
+	t.Helper()
+	var out []byte
+	for _, l := range bytes.SplitAfter(raw, []byte{'\n'}) {
+		if bytes.Contains(l, []byte("  ENCOUNTER_END,")) && len(at) > 0 {
+			d := newClockLog(t)
+			d.line(at[0], "UNIT_DIED", append(append([]fixture.Field{"0000000000000000", "nil", "0x80000000", "0x80000000"}, fixture.Actor(p)...), "0")...)
+			out, at = append(out, d.b.Bytes()...), at[1:]
+		}
+		out = append(out, l...)
+	}
+	if len(at) != 0 {
+		t.Fatalf("fixture: %d pulls without an END", len(at))
+	}
+	return out
+}
+
+// The flask lines a copy opens with can be 1 ms out of order. The source read
+// them in the run before, so the copy must not judge its own clock by them.
+func TestR162FlasksOutOfOrderBeforeSplit(t *testing.T) {
+	c, pl := d16gConfig(t), tenPlayers()
+	for _, second := range []int64{600000, 599999} {
+		l := newClockLog(t)
+		l.header(0)
+		l.genPull(30000, 700001, genPull{230, 1, 5}, pl[:5], 60000)
+		l.flasks(600000, pl[:1])
+		l.flasks(second, pl[1:2])
+		l.genPull(630000, 700002, genPull{409, 9, 10}, pl, 60001)
+		l.genPull(830000, 700003, genPull{409, 9, 10}, pl, 60001)
+		l.genPull(1030000, 700004, genPull{469, 9, 10}, pl, 60000)
+		l.zone(1230000, 0, "Synthetic Outside", 0)
+		raw := l.b.Bytes()
+		runs := unambiguous(analyses(t, raw, c))
+		if len(runs) != 2 || runs[0].Bosses != 2 || len(runs[0].prepSeed) != 2 {
+			t.Fatalf("second flask at %d: %d nights, want the Molten Core night with two flask lines, and Blackwing Lair", second, len(runs))
+		}
+		for i, run := range runs {
+			copied, _ := trimAndReparse(t, raw, run)
+			if err := trimmedNightEquivalent(run, analyses(t, copied, c)); err != nil {
+				t.Errorf("second flask at %d, night %d: the worker refuses it: %v", second, i, err)
 			}
 		}
 	}
