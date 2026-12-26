@@ -172,7 +172,8 @@ func TestR162WrongDeathsAreRefused(t *testing.T) {
 	for _, x := range []struct {
 		name  string
 		exact int
-		// least is the smallest over that reaches past the run's end.
+		// least is the smallest over that reaches past the run's end. 1 ms less
+		// publishes what an exact length does.
 		least int64
 		log   func(l *clockLog, over int64)
 	}{
@@ -218,20 +219,20 @@ func TestR162WrongDeathsAreRefused(t *testing.T) {
 			l.zone(100000, 0, "Synthetic Outside", 0)
 		}},
 	} {
-		for _, over := range []int64{0, x.least, 5000} {
+		for _, over := range slices.Compact([]int64{0, x.least - 1, x.least, 5000}) {
 			t.Run(fmt.Sprintf("%s/over=%d", x.name, over), func(t *testing.T) {
 				l := newClockLog(t)
 				l.header(0)
 				x.log(l, over)
 				runs := clockNights(t, l.b.Bytes(), c)
-				if over > 0 {
+				if over >= x.least {
 					if len(runs) != 0 {
 						t.Errorf("%d nights, the first with %d deaths; want none", len(runs), nightDeaths(t, runs[0].Night.Bytes))
 					}
 					return
 				}
 				if len(runs) != 1 || nightDeaths(t, runs[0].Night.Bytes) != x.exact {
-					t.Errorf("exact length: %d nights, want one with %d deaths", len(runs), x.exact)
+					t.Errorf("%d nights, want one with %d deaths", len(runs), x.exact)
 				}
 			})
 		}
