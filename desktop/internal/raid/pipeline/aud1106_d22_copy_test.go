@@ -60,9 +60,9 @@ func TestD22CardCopy(t *testing.T) {
 		_, next, all := d22Lines(nil, d22HealerInput(t))
 		found := false
 		for _, l := range next {
-			if strings.Contains(l, "use a mana recovery") {
+			if strings.Contains(l, "Use a mana recovery") {
 				found = true
-				if !strings.HasPrefix(l, "On Ancient of Decay,") || !strings.Contains(l, "90 s dry") {
+				if l != "Use a mana recovery if available when you run dry (−3.4 points). For example: on Ancient of Decay you spent 90 s dry with one off cooldown." {
 					t.Errorf("recovery not on the largest dry pull: %q", l)
 				}
 			}
@@ -102,7 +102,7 @@ func TestD22CardCopy(t *testing.T) {
 }
 
 // COMPILED D22b (REVIEW-A10 finding 4, 14:36Z line): a healer's Next is
-// largest first; the recovery action goes in by its gap, not at the end.
+// largest first; the recovery action goes in by its cost, not at the end.
 func TestD22bHealerNextLargestFirst(t *testing.T) {
 	in := d22HealerInput(t)
 	for i := range in.Night.Fights {
@@ -113,7 +113,33 @@ func TestD22bHealerNextLargestFirst(t *testing.T) {
 	if len(next) < 2 {
 		t.Fatalf("want a prepare and a recovery action:\n%s", all)
 	}
-	if !strings.Contains(next[0], "use a mana recovery") {
-		t.Errorf("recovery (largest gap) is not first: %q", next)
+	if !strings.Contains(next[0], "Use a mana recovery") {
+		t.Errorf("recovery (largest cost) is not first: %q", next)
+	}
+	// The scorer's price decides the place, not the mana part's whole gap.
+	in.Cost = prices{prep: 15, dry: 14}.cost
+	if _, next, _ = d22Lines(nil, in); len(next) < 2 || !strings.HasPrefix(next[len(next)-1], "Use a mana recovery if available when you run dry (−1.4 points).") {
+		t.Errorf("the cheaper recovery is not last: %q", next)
+	}
+}
+
+// The mana line shows the scorer's number, also under one point as before,
+// and is left out when the scorer names no gain.
+func TestRecoveryLineNeedsACost(t *testing.T) {
+	for _, x := range []struct {
+		dry  int64
+		want string
+	}{{3, "(−0.3 points)"}, {0, ""}} {
+		in := d22HealerInput(t)
+		in.Cost = prices{dry: x.dry}.cost
+		_, next, _ := d22Lines(nil, in)
+		if got := strings.Join(next, "\n"); strings.Contains(got, "mana recovery") != (x.want != "") || !strings.Contains(got, x.want) {
+			t.Errorf("cost %d: %q, want %q", x.dry, next, x.want)
+		}
+	}
+	in := d22HealerInput(t)
+	in.Cost = nil
+	if _, next, _ := d22Lines(nil, in); len(next) != 0 {
+		t.Errorf("without a scorer: %q", next)
 	}
 }

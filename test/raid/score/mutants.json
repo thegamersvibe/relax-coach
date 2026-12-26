@@ -4348,5 +4348,47 @@
     "new": "night.role",
     "killed_by": "TestCostOfNothingIsZero",
     "rule": "advice cost: under kills only a boss pull with an unknown outcome is not scored again"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "case m.Dry && p.recovered.Present:",
+    "new": "case false && p.recovered.Present:",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "mana advice cost: the dry mistake is scored again"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "case m.Dry && p.recovered.Present:",
+    "new": "case p.recovered.Present:",
+    "killed_by": "TestCostOfAnotherMistakeLeavesManaAlone",
+    "rule": "mana advice cost: another mistake does not answer the dry episodes"
+  },
+  {
+    "file": "desktop/internal/raid/score/cost.go",
+    "old": "case m.Dry && p.recovered.Present:",
+    "new": "case m.Dry:",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "mana advice cost: a part without a measured dry episode stays"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if x.name == manaDryRecovery && x.value != nil {",
+    "new": "if x.value != nil {",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "mana advice cost: wasted mana is not answered"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "answered := slices.Clone(measures)",
+    "new": "answered := measures[:1:1]",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "mana advice cost: wasted mana stays in the score"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "answered[i].value = integer(100)",
+    "new": "answered[i].value = integer(99)",
+    "killed_by": "TestCostEqualsARescoreOnEveryPath",
+    "rule": "mana advice cost: every dry episode answered is full points"
   }
 ]

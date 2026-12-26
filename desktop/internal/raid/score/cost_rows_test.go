@@ -14,8 +14,8 @@ import (
 )
 
 // The other ways a pull is scored again: a tank whose row waited for the
-// night's survival value, aggro, missing enchants, and a healer whose Utility
-// is chosen anew. The cost is always what a full re-score gives, and asking
+// night's survival value, aggro, missing enchants, a healer whose Utility is
+// chosen anew, and unanswered dry episodes. The cost is always what a full re-score gives, and asking
 // for it changes nothing that was published.
 func TestCostEqualsARescoreOnEveryPath(t *testing.T) {
 	boss := func(f model.Fight) model.Actor { return model.Actor{ID: f.BossUnits[0]} }
@@ -52,6 +52,28 @@ func TestCostEqualsARescoreOnEveryPath(t *testing.T) {
 		return inOrder(f)
 	}
 
+	// Dry twice, more than a potion's cooldown apart. A heal is cast at each
+	// potion's time either way, so Activity stays the same.
+	dry := func(potions ...int64) []model.Fight {
+		f, a, b, _ := manaFight()
+		f.EndMs, f.DurationMs = 400000, model.Some(300000)
+		f.Events = append(f.Events, manaAt(101000, b, 60), manaAt(101000, a, 50), manaAt(120000, a, 5), manaAt(130000, a, 50), manaAt(300000, a, 5), manaAt(310000, a, 50))
+		f.Events = append(f.Events, castBy(121000, a, flashHeal), castBy(301000, a, flashHeal))
+		for _, at := range potions {
+			f.Events = append(f.Events, castBy(at, a, majorManaPotion))
+		}
+		return []model.Fight{inOrder(f)}
+	}
+	// The same with overheal above his peer's and a death in range while dry:
+	// the wasted mana stays in the score.
+	wasteful := func(potions ...int64) []model.Fight {
+		f := dry(potions...)[0]
+		a, b, dps := f.Players[0], f.Players[1], f.Players[2]
+		f.Specs = map[string]string{a.ID: "PRIEST.holy", b.ID: "PRIEST.holy"}
+		f.Events = append(f.Events, mt.At(102000).Src(a).Dst(dps).Heal(1000, 1000).Build(), mt.At(102000).Src(b).Dst(dps).Heal(1000, 100).Build(), mt.At(125000).Src(dps).Dst(dps).Died(0).Build())
+		return []model.Fight{inOrder(f)}
+	}
+
 	for _, x := range []struct {
 		name      string
 		fs, clean []model.Fight
@@ -64,6 +86,9 @@ func TestCostEqualsARescoreOnEveryPath(t *testing.T) {
 		{name: "missing enchants", fs: []model.Fight{bare}, clean: []model.Fight{full}, c: config(t), m: score.Mistake{Prep: true}},
 		{name: "healer, few dispels", fs: []model.Fight{healer(4)}, clean: without([]model.Fight{healer(4)}, isHit), c: withRule(manaConfig(t), perSpell(900)), m: score.Mistake{Spells: []int64{900}}},
 		{name: "healer, all dispels", fs: []model.Fight{healer(9)}, clean: without([]model.Fight{healer(9)}, isHit), c: withRule(manaConfig(t), perSpell(900)), m: score.Mistake{Spells: []int64{900}}},
+		{name: "dry, nothing used", fs: dry(), clean: dry(121000, 301000), c: manaConfig(t), m: score.Mistake{Dry: true}},
+		{name: "dry, and mana wasted", fs: wasteful(), clean: wasteful(121000, 301000), c: manaConfig(t), m: score.Mistake{Dry: true}},
+		{name: "dry, one of two answered", fs: dry(121000), clean: dry(121000, 301000), c: manaConfig(t), m: score.Mistake{Dry: true}},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			p := x.fs[0].Players[0]
@@ -86,6 +111,19 @@ func TestCostEqualsARescoreOnEveryPath(t *testing.T) {
 				t.Error("asking for a cost changed the published night")
 			}
 		})
+	}
+}
+
+// Another mistake does not answer the dry episodes.
+func TestCostOfAnotherMistakeLeavesManaAlone(t *testing.T) {
+	f, a, b, _ := manaFight()
+	f.Events = append(f.Events, manaAt(101000, a, 50), manaAt(101000, b, 60), manaAt(120000, a, 5))
+	n, _ := costNight([]model.Fight{f}, manaConfig(t), false)
+	if dry := n.Cost(a.ID, score.Mistake{Dry: true}); !dry.Present || dry.V <= 0 {
+		t.Fatalf("control: the dry episode costs %v", dry)
+	}
+	if got := n.Cost(a.ID, score.Mistake{Splash: true}); got != model.Some(0) {
+		t.Errorf("carrier splash he never had costs %v", got)
 	}
 }
 

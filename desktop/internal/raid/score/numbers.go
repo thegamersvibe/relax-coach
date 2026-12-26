@@ -83,6 +83,9 @@ type partResult struct {
 	addOnly bool
 	// utility is what a built Utility chose from, for scoring the row again.
 	utility *utilityChoice
+	// recovered is a mana part's score with every dry episode answered, for
+	// Cost; absent without a measured dry episode.
+	recovered model.Opt
 }
 
 func floor(a *big.Rat) int {
