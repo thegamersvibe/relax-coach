@@ -34,12 +34,12 @@ func explainFight(id string, kill bool) model.Fight {
 func rat(v int64) *big.Rat { return big.NewRat(v, 10) }
 
 // prices is a stated answer of the scorer for rows no fight stands behind, in
-// tenths per spell id, carrier splash, aggro and preparation. These tests read
+// tenths per spell id, carrier splash, aggro, preparation and dry mana. These tests read
 // the wording and the choice; the scorer's own numbers are tested on fights
 // (advice_cost_log_test.go, score/cost_test.go).
 type prices struct {
-	spell               map[int64]int64
-	splash, aggro, prep int64
+	spell                    map[int64]int64
+	splash, aggro, prep, dry int64
 }
 
 func (p prices) cost(m score.Mistake) model.Opt {
@@ -55,6 +55,9 @@ func (p prices) cost(m score.Mistake) model.Opt {
 	}
 	if m.Prep {
 		n += p.prep
+	}
+	if m.Dry {
+		n += p.dry
 	}
 	return model.Some(n)
 }
@@ -78,7 +81,7 @@ func dpsInput(t *testing.T) ExplainInput {
 		Fights:  map[string]model.Fight{"f1": f},
 		Deaths:  []DeathView{{Fight: "Old Gloomlurker", Player: "P1", KilledBy: "Shadow Bolt", Cause: "unavoidable"}},
 		Config:  testConfig(t),
-		Cost:    prices{spell: map[int64]int64{water: 40, retiredSpit: 40, stranger: 30}, splash: 25, aggro: 20, prep: 15}.cost,
+		Cost:    prices{spell: map[int64]int64{water: 40, retiredSpit: 40, stranger: 30}, splash: 25, aggro: 20, prep: 15, dry: 34}.cost,
 		RunKind: model.RunRaid, // a raid night: E3's progress and farm weights apply (#186)
 	}
 }

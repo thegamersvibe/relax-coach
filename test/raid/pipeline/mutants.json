@@ -565,5 +565,33 @@
     "new": "seen && false",
     "killed_by": "TestBagShortageOnOnePullStays",
     "rule": "advice cost: bags filled later do not hide an early shortage"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "cost := in.cost(score.Mistake{Dry: true}); cost > 0",
+    "new": "cost := in.cost(score.Mistake{Dry: true}); cost > 9",
+    "killed_by": "TestRecoveryLineNeedsACost",
+    "rule": "mana advice: a cost under one point still shows"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "cost := in.cost(score.Mistake{Dry: true}); cost > 0",
+    "new": "cost := in.cost(score.Mistake{Dry: true}); cost >= 0",
+    "killed_by": "TestRecoveryLineNeedsACost",
+    "rule": "mana advice: no line without a cost"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "next = insertByGap(next, advice, points)",
+    "new": "next = insertByGap(next, advice, gap)",
+    "killed_by": "TestD22bHealerNextLargestFirst",
+    "rule": "mana advice: the cost, not the mana gap, decides the place"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "recoveryAction(in, counted, points); advice",
+    "new": "recoveryAction(in, counted, gap); advice",
+    "killed_by": "TestRecoveryLineNeedsACost",
+    "rule": "mana advice: the number is the cost, not the mana gap"
   }
 ]

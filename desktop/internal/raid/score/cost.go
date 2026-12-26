@@ -10,10 +10,11 @@ import (
 
 // Mistake is what the advice asks the scorer to take out of a player's night:
 // his hits by avoidable abilities, the carrier splash charged to him, his
-// aggro episodes, or everything missing from his preparation.
+// aggro episodes, everything missing from his preparation, or the mana
+// recoveries he did not use when he ran dry.
 type Mistake struct {
-	Spells              []int64
-	Splash, Aggro, Prep bool
+	Spells                   []int64
+	Splash, Aggro, Prep, Dry bool
 }
 
 // costRow is one player's pull as it was scored, kept so Cost can score it
@@ -132,6 +133,8 @@ func (r costRow) without(m Mistake, c cfg.Config) (model.FightScore, *big.Rat) {
 			parts[k] = mech.part(c)
 		case p.Name == "preparation" && m.Prep && p.Tenths.Present:
 			parts[k].Tenths = points(full, c)
+		case m.Dry && p.recovered.Present:
+			parts[k].Tenths = p.recovered
 		}
 	}
 	for k, p := range parts {

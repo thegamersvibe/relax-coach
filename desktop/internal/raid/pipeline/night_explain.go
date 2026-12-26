@@ -151,9 +151,12 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			}
 			// Recovery is a conditional suggestion: cooldown ready is not proof
 			// that an item was in the player's bags.
-			// Insert by its gap so Next stays largest first (COMPILED D22b).
-			if advice := recoveryAction(in, counted, gap); advice != "" {
-				next = insertByGap(next, advice, gap)
+			// Insert by its cost so Next stays largest first (COMPILED D22b).
+			if cost := in.cost(score.Mistake{Dry: true}); cost > 0 {
+				points := big.NewRat(cost, tenthsPerPoint)
+				if advice := recoveryAction(in, counted, points); advice != "" {
+					next = insertByGap(next, advice, points)
+				}
 			}
 			continue
 		}
@@ -367,7 +370,9 @@ func mechanicMoment(in ExplainInput, counted map[string]*big.Rat, splash bool) s
 // msPerSecond converts the evidence's millisecond counts to whole seconds.
 const msPerSecond = int64(time.Second / time.Millisecond)
 
-func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) string {
+// recoveryAction is the healer's mana advice. Its points are the night's gain
+// with every missed recovery used; the pull is an example.
+func recoveryAction(in ExplainInput, counted map[string]*big.Rat, points *big.Rat) string {
 	// Name the qualifying pull with the largest dry time (COMPILED D22); the
 	// first of equals wins.
 	best, bestMs := "", int64(0)
@@ -380,7 +385,7 @@ func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) 
 			c := p.Evidence.Counts
 			if p.Name == "mana" && p.Tenths.Present && c["measured.dry_recovery"] == 1 && c["points_tenths.dry_recovery"] < fullTenths && c["dry_opportunities"] > c["dry_credited"] && c["dry_ready_ms"] >= msPerSecond && c["dry_ready_ms"] > bestMs {
 				bestMs = c["dry_ready_ms"]
-				best = fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (overall gap: %s weighted points).", f.Name, c["dry_ready_ms"]/msPerSecond, gap.FloatString(1))
+				best = fmt.Sprintf("Use a mana recovery if available when you run dry (−%s points). For example: on %s you spent %d s dry with one off cooldown.", points.FloatString(1), f.Name, c["dry_ready_ms"]/msPerSecond)
 			}
 		}
 	}

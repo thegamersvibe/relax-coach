@@ -18,9 +18,9 @@ func TestD31RecoveryEqualDryFirstPullWins(t *testing.T) {
 	_, next, all := d22Lines(nil, in)
 	found := false
 	for _, l := range next {
-		if strings.Contains(l, "use a mana recovery") {
+		if strings.Contains(l, "Use a mana recovery") {
 			found = true
-			if !strings.HasPrefix(l, "On Old Gloomlurker,") {
+			if !strings.Contains(l, "on Old Gloomlurker you spent") {
 				t.Errorf("equal dry times: want the first pull, got %q", l)
 			}
 		}
