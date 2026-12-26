@@ -243,15 +243,19 @@ func (e *linkSaveError) Unwrap() error { return e.cause }
 
 // saveCause names the step that failed and the system's reason, without paths.
 func saveCause(err error) string {
-	var link *os.LinkError
-	if errors.As(err, &link) {
-		return link.Op + ": " + link.Err.Error()
+	step := ""
+	for {
+		var link *os.LinkError
+		var path *fs.PathError
+		switch {
+		case errors.As(err, &link):
+			step, err = link.Op+": ", link.Err
+		case errors.As(err, &path):
+			step, err = path.Op+": ", path.Err
+		default:
+			return step + err.Error()
+		}
 	}
-	var path *fs.PathError
-	if errors.As(err, &path) {
-		return path.Op + ": " + path.Err.Error()
-	}
-	return err.Error()
 }
 func (c *Client) saveToken(token string) error {
 	if !validToken(token) {

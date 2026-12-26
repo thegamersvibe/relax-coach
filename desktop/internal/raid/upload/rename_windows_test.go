@@ -59,6 +59,33 @@ func TestPrivateWriteWaitsOutBriefHolder(t *testing.T) {
 	t.Logf("owner and DACL kept across the retry: %s", after)
 }
 
+// The same through privateWrite: a file it replaces is held for a moment.
+func TestPrivateWriteReplacesABrieflyHeldFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "upload-state.json")
+	if err := os.WriteFile(target, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := holdOpen(t, target)
+	released := make(chan struct{})
+	go func() {
+		defer close(released)
+		time.Sleep(200 * time.Millisecond)
+		windows.CloseHandle(h)
+	}()
+	err := privateWrite(dir, "upload-state.json", []byte("new"))
+	<-released
+	if err != nil {
+		t.Fatal("the save did not wait out a brief holder:", err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "new" {
+		t.Fatalf("saved %q, %v", got, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".upload-*")); len(left) != 0 {
+		t.Fatalf("temp files left: %v", left)
+	}
+}
+
 func TestPrivateWriteGivesUpOnLastingHolder(t *testing.T) {
 	dir := t.TempDir()
 	from, to := filepath.Join(dir, ".upload-held"), filepath.Join(dir, "device-token")

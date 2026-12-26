@@ -3,6 +3,7 @@ package upload
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -68,6 +69,8 @@ func TestSaveCauseDropsPaths(t *testing.T) {
 		{&os.LinkError{Op: "rename", Old: "/private/a", New: "/private/b", Err: reason}, "rename: in use"},
 		{&fs.PathError{Op: "sync", Path: "/private/a", Err: reason}, "sync: in use"},
 		{errors.New("nonregular app state"), "nonregular app state"},
+		{&os.LinkError{Op: "rename", Old: "/private/a", New: "/private/b", Err: &fs.PathError{Op: "open", Path: "/private/a", Err: reason}}, "open: in use"},
+		{&fs.PathError{Op: "sync", Path: "/private/a", Err: fmt.Errorf("again: %w", &fs.PathError{Op: "open", Path: "/private/b", Err: reason})}, "open: in use"},
 	} {
 		if got := saveCause(tc.err); got != tc.want {
 			t.Errorf("%q; want %q", got, tc.want)
