@@ -156,6 +156,7 @@ func TestAdviceNamesTheCostliestMistake(t *testing.T) {
 	} {
 		for _, wipes := range []int{1, 3, 6} {
 			t.Run(fmt.Sprintf("%s, %d wipes", x.name, wipes), func(t *testing.T) {
+				t.Parallel() // only beside each other: the test itself is not parallel
 				n := x.n
 				n.wipes = wipes
 				night, next := n.read(t, c)
