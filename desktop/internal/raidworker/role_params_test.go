@@ -133,3 +133,49 @@ func TestEngineRaidRoleParamsWiring(t *testing.T) {
 		})
 	}
 }
+
+// The client writes talents at a boss start only. A protection warrior the
+// boss never swings at is published as a tank there, so he is one on the
+// night's trash too, in the worker's night and in the app's.
+func TestSetUpTankIsTankOnTrashWithoutTalents(t *testing.T) {
+	c := rules(t)
+	raw := roleParamsLog(t, tankSpecTalents(t, c, "1117", 2), 20569, 0, 0)
+	var log bytes.Buffer
+	snapshots := 0
+	for _, line := range bytes.SplitAfter(raw, []byte("\n")) {
+		if bytes.Contains(line, []byte("COMBATANT_INFO")) {
+			if snapshots++; snapshots > 1 {
+				continue
+			}
+		}
+		log.Write(line)
+	}
+	if snapshots != 2 {
+		t.Fatalf("fixture: %d talent snapshots, want 2", snapshots)
+	}
+	runs, err := Analyze(context.Background(), bytes.NewReader(log.Bytes()), c)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs=%d err=%v", len(runs), err)
+	}
+	for source, night := range map[string][]byte{"worker": runs[0].Night.Bytes, "app": appNight(t, log.Bytes(), c)} {
+		var n struct {
+			Players map[string]struct {
+				Fights map[string]struct {
+					Role string `json:"role"`
+				} `json:"fights"`
+			} `json:"players"`
+		}
+		if err := json.Unmarshal(night, &n); err != nil {
+			t.Fatal(err)
+		}
+		rows := n.Players["SampleS-TestRealm"].Fights
+		if len(rows) != 2 {
+			t.Fatalf("%s: %d pulls, want 2", source, len(rows))
+		}
+		for id, row := range rows {
+			if row.Role != "tank" {
+				t.Errorf("%s: pull %s role %q, want tank", source, id, row.Role)
+			}
+		}
+	}
+}

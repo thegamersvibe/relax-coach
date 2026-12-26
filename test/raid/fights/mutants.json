@@ -889,6 +889,30 @@
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "ok && roles[a.ID] == \"dps\"",
+    "new": "ok && false",
+    "killed_by": "TestTrashNightRoleOfSetUpTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "ok && roles[a.ID] == \"dps\"",
+    "new": "ok",
+    "killed_by": "TestTrashNightRoleOfSetUpTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "fact.setUp = d.setUp",
+    "new": "_ = fact.setUp",
+    "killed_by": "TestTrashNightRoleOfSetUpTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "fact.setUp = setUpTanks(*f, p)",
+    "new": "_ = fact.setUp",
+    "killed_by": "TestTrashNightRoleOfSetUpTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
     "old": "r.healing[e.Caster.ID] += amount",
     "new": "r.healing[e.Src.ID] += amount",
     "killed_by": "TestNightRoleEvidenceMatchesDetail"

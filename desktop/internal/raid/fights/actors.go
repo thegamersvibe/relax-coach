@@ -104,8 +104,9 @@ type fightFacts struct {
 	touched      []string
 	members      map[string]bool // fight-local evidence, retained after events are released
 	selected     bool
-	bossEvidence []model.Event // distinct creature/source pairs and max HP only
-	names        []model.Actor // pull-name candidates in line order (nameCandidates)
+	bossEvidence []model.Event   // distinct creature/source pairs and max HP only
+	names        []model.Actor   // pull-name candidates in line order (nameCandidates)
+	setUp        map[string]bool // players set up as a tank (setUpTanks), for the night vote
 }
 
 func collectFightFacts(f model.Fight) fightFacts {
