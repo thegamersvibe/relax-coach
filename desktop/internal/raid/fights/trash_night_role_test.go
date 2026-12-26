@@ -154,3 +154,88 @@ func checkTrashNightRole(t *testing.T, bossRoles []string, amount, total int64, 
 		}
 	}
 }
+
+// bram is set up as a tank on boss pulls he only deals damage on. Those pulls
+// publish him as a tank, so his trash has to follow, although trash pulls carry
+// no talents. Healers and players with other talents keep their role.
+func TestTrashNightRoleOfSetUpTank(t *testing.T) {
+	for _, tc := range []struct{ name, spec, boss string }{
+		{"tank talents", "WARRIOR.protection", "tank"},
+		{"tank talents, healing", "WARRIOR.protection", "healer"},
+		{"other talents", "WARRIOR.arms", "dps"},
+		{"talents not in the log", "", "dps"},
+	} {
+		start, end := modeltest.Encounter(model.Encounter{ID: 100, Name: "Invented Role Boss", InstanceID: model.Some(43), Difficulty: 1, GroupSize: 10, FightMs: model.Some(1000), Success: model.Some(1)}, 20000, 21000)
+		hit := func(at int64, src model.Actor) model.Event {
+			e := modeltest.At(at).Src(src).Dst(giant).Damage(100, -1).Build()
+			e.InfoUnit, e.HPMax = giant.ID, model.Some(1000)
+			return e
+		}
+		es := []model.Event{{TimeMs: 0}, start,
+			modeltest.At(20001).Info(model.Combatant{PlayerID: alia.ID}).Build(),
+			modeltest.At(20001).Info(model.Combatant{PlayerID: bram.ID}).Build(),
+			hit(20002, alia), hit(20003, bram),
+			modeltest.At(20004).Src(giant).Dst(alia).Damage(100, -1).Landed().Build()}
+		if tc.boss == "healer" {
+			es = append(es, modeltest.At(20005).Src(bram).Dst(alia).Heal(10000, 0).Build())
+		}
+		es = append(es, end, hit(120000, alia), hit(120001, bram),
+			modeltest.At(120002).Src(giant).Dst(alia).Damage(100, -1).Landed().Build())
+		for _, selection := range []string{"all", "trash only"} {
+			for _, mode := range []string{"Build", "Read", "Stream"} {
+				t.Run(tc.name+"/"+selection+"/"+mode, func(t *testing.T) {
+					p := shareRuleParams(params())
+					p.DetailsFor = func(f model.Fight) bool { return selection == "all" || !f.Boss }
+					p.TankCapableSpecs = []string{"WARRIOR.arms", "WARRIOR.protection"}
+					p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
+					p.SpecFor = func(f model.Fight, id string) string {
+						if f.Boss && id == bram.ID {
+							return tc.spec
+						}
+						return ""
+					}
+					decode := func(_ io.Reader, emit func(model.Event)) error {
+						for _, e := range es {
+							emit(e)
+						}
+						return nil
+					}
+					pulls := 0
+					check := func(f model.Fight) {
+						if f.Boss && selection != "all" {
+							return
+						}
+						pulls++
+						if got := f.Roles[bram.ID]; got != tc.boss {
+							t.Errorf("boss %v: role %q, want %q", f.Boss, got, tc.boss)
+						}
+						if got := f.Roles[alia.ID]; got != "tank" {
+							t.Errorf("boss %v: the boss's tank is %q", f.Boss, got)
+						}
+					}
+					var r Result
+					var err error
+					switch mode {
+					case "Build":
+						r, err = Build(es, p)
+					case "Read":
+						r, err = Read(strings.NewReader(""), decode, p)
+					case "Stream":
+						_, err = Stream(strings.NewReader("x"), decode, p, func(f StreamedFight) error { check(f.Fight); return nil })
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, run := range r.Runs {
+						for _, f := range run.Fights {
+							check(f)
+						}
+					}
+					if want := map[string]int{"all": 2, "trash only": 1}[selection]; pulls != want {
+						t.Errorf("checked %d pulls, want %d", pulls, want)
+					}
+				})
+			}
+		}
+	}
+}
