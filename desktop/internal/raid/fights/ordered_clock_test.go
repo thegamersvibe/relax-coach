@@ -12,7 +12,7 @@ import (
 // later one: its START is off the clock chain. A fight length reaching past
 // the run's end makes the clock ambiguous only when the run's clock steps back
 // or a player has two death lines in one pull. While neither happens the run
-// holds every line it read, so no death is lost, and none is a copy.
+// ends at or after every line of its pulls, so no death line is left out.
 func TestOffChainBossOnASteadyClock(t *testing.T) {
 	const flask, quiet = 900101, 60000
 	type evs = []model.Event
