@@ -872,6 +872,8 @@ The same release adds three corrections found replaying a raid night.
   helper ignores trash when the player has any boss row (even unknown); only
   no-boss players use all measured rows. Tied leaders stay null. Votes are
   frozen before trash projection, including for streaming and partial detail.
+  A boss pull votes with the role it publishes, so a player set up as a tank
+  (scoring 1.14.0) is a tank on the night's trash too.
   Raid runs only: the night vote and the trash projection read the run kind
   the fights layer assigned (`Run.Kind`, the same kind scoring receives).
   Dungeons, mixed-instance dungeons and trash-only runs keep each fight's

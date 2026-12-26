@@ -424,7 +424,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if fact.selected {
 			d = makeDetail(*f, p)
+			fact.setUp = d.setUp
 		} else {
+			fact.setUp = setUpTanks(*f, p)
 			fact.bossEvidence = bossEvidence(*f)
 			f.Events = nil
 			d.UnscoredReason = "detailNotSelected"

@@ -241,6 +241,10 @@ func finishNightRoles(r *Run, facts []fightFacts, p Params) {
 	for i, f := range r.Fights {
 		roles := facts[i].roles.measured(f, p)
 		for _, a := range f.Players {
+			// A boss pull votes with the role it publishes (markOffTanks).
+			if _, ok := facts[i].setUp[a.ID]; ok && roles[a.ID] == "dps" {
+				roles[a.ID] = "tank"
+			}
 			if votes[a.ID] == nil {
 				votes[a.ID] = &model.RoleMajority{}
 			}
