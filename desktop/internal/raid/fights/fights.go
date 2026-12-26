@@ -124,9 +124,11 @@ type Run struct {
 	Source                 model.Source
 	DuplicateEncounterEnds int64
 	// AmbiguousClock: a boss START off the chain that nothing trusted
-	// vouches for has an END agreeing with it after the run's end. A quiet
-	// stretch before a real pull and a clock spike read the same there, so
-	// the night is not published (it could drop a death or count one twice).
+	// vouches for has an END agreeing with it after the run's end, and the
+	// run's clock steps back or a player has two death lines in one pull. A
+	// quiet stretch before a real pull and a clock spike read the same there,
+	// so the night is not published (it could drop a death or count one
+	// twice).
 	AmbiguousClock          bool
 	ClassCasts              map[string][]string // complete run; distinct classes per Player GUID
 	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
@@ -180,11 +182,6 @@ type prepCarry map[string]map[int64]prepLine // player -> spell -> line
 type prepLine struct {
 	ms, offset, length int64
 	given, handed      bool
-}
-
-// opensBuff reports whether e opens a catalogue buff on a player.
-func opensBuff(e model.Event, categories map[int64]string) bool {
-	return (e.Kind == model.AuraApplied || e.Kind == model.AuraRefresh) && e.AuraType == "BUFF" && categories[e.SpellID] != "" && player(e.Dst.ID)
 }
 
 func (open prepCarry) observe(e model.Event, categories map[int64]string) {
@@ -372,22 +369,20 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// back past the START, so the START was spiked). An off-chain START
 	// nothing vouches for, not shown spiked, whose END agrees with it, is
 	// unvouchedMs: a run ending before it is AmbiguousClock (a quiet
-	// stretch and a clock spike read the same there). See
+	// stretch and a clock spike read the same there), unless the run shows
+	// no sign of a wrong clock (steppedBack, diedTwice). See
 	// TestQuietStretchBossClockIsAmbiguous, TestOffChainStartBoundaries and
 	// TestSpikedStartEndPairCorroboratesNothing.
 	startChained, startSeen, startSpiked := false, false, false
 	var unvouchedMs int64
-	// buffsOnly: the run read only lines that open a catalogue buff. The
-	// worker's copy of a run that another map's pull ended starts with those
-	// it was handed (Run.PrepSeed), and they put its first START off the
-	// chain, though it is the first line of the source's run. For that boss
-	// (afterBuffs) unvouchedMs is the latest stamp of its lines, at most
-	// START plus the fight length (buffsBound): a run ending there leaves
-	// none of them out, however far past it the length reaches. See
-	// TestBuffLinesBeforeTheFirstBoss and, in raidworker,
-	// TestR162FlaskBeforeSplitKeepsTheBossClock.
-	buffsOnly, afterBuffs := false, false
-	var buffsBound int64
+	// steppedBack: a line the run read, or the one that ended it, is stamped
+	// before the line it read last. Without one the run ends at or after
+	// every line it read, so a fight length reaching past its end leaves no
+	// death out. diedTwice: a player has two death lines in one pull, and
+	// the second can be a spiked copy of the first
+	// (TestOffChainBossOnASteadyClock).
+	steppedBack, diedTwice := false, false
+	died := map[string]bool{} // players with a death line in f
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -456,7 +451,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.Details = append(r.Details, d)
 		facts = append(facts, fact)
 		f, ended = nil, false
-		afterBuffs, buffsBound = false, 0
+		clear(died)
 	}
 	// petOwners links a unit to its owner as the run's lines show it (an
 	// advanced block's owner field, a summon's source), player or not, so
@@ -508,7 +503,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		clear(outside)
 		r.PrepSeed = ofPulls(r.PrepSeed, seedOwner, r.Fights)
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
-		r.AmbiguousClock = r.EndMs < unvouchedMs
+		r.AmbiguousClock = r.EndMs < unvouchedMs && (steppedBack || diedTwice)
 		var size int64
 		// Only a boss admitted as a raid fight keeps a raid the run's size
 		// inferred (model.RaidAdmitted). Asked on copies: the run's own fights
@@ -681,6 +676,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				return nil
 			}
 		}
+		if enabled && e.TimeMs < lastMs {
+			steppedBack = true
+		}
 		if e.Kind == model.Header {
 			// A header is a new session when it comes ReentryGapMs or more
 			// after the run's last line, or before it: that never continues
@@ -821,8 +819,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			r.PrepSeed = prep.lines()
 			seedOwner = prep.owners()
 			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
+			steppedBack, diedTwice = false, false
 			roster = map[string]bool{}
-			buffsOnly = true
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
@@ -859,9 +857,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if start {
 			f = &model.Fight{Boss: true, EncounterID: e.Enc.ID, Name: e.Enc.Name, InstanceID: e.Enc.InstanceID.V, DifficultyID: e.Enc.Difficulty, GroupSize: int(e.Enc.GroupSize), StartMs: e.TimeMs}
-			afterBuffs = buffsOnly
 		}
-		buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)
 		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
 			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
 			// It corroborates the END only from a START that vouches for
@@ -874,10 +870,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				if startChained || startSeen && !startSpiked {
 					corroborated = max(corroborated, bound)
 				} else if !startSpiked {
-					if afterBuffs {
-						buffsBound = bound
-						bound = min(bound, max(f.EndMs, e.TimeMs))
-					}
 					unvouchedMs = max(unvouchedMs, bound)
 				}
 			}
@@ -940,11 +932,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			return &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
 		}
 		f.Events = append(f.Events, e)
-		if ended && buffsBound > 0 { // a line of the boss's tail
-			unvouchedMs = max(unvouchedMs, min(buffsBound, e.TimeMs))
-		}
 		if death >= 0 {
 			playerDeaths[death].inFight = true
+			diedTwice = diedTwice || died[e.Dst.ID]
+			died[e.Dst.ID] = true
 		}
 		if !ended {
 			f.EndMs = max(f.StartMs, f.EndMs, e.TimeMs)

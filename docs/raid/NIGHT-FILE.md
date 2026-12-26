@@ -98,12 +98,18 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
   off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
   END, a quiet stretch before a real pull and a clock spike read the same: the run is not
-  published (the pipeline refuses the night, the worker builds none). When only lines that open a
-  consumable buff came before the run's first boss, that END counts no later than the fight's own
-  latest line (`TestBuffLinesBeforeTheFirstBoss`). So a death is never dropped
-  from a published night or counted in it twice (`TestOffChainStartBoundaries`,
+  published (the pipeline refuses the night, the worker builds none) when its clock shows a fault:
+  a line it read, or the line that ended it, is stamped before the line it read last, or a player has
+  two death lines in one pull. Without either the run holds every line it read, and a fight length
+  reaching past its end hides none, so it is published (`TestOffChainBossOnASteadyClock`,
+  `TestR162SecondBossKeepsItsClock`). So a run that ends before such an END is never published with
+  a death dropped or counted twice (`TestOffChainStartBoundaries`,
   `TestQuietStretchBossClockIsAmbiguous`, `TestQuietStretchBossNightIsRefused`,
-  `TestSpikedNeighbourDoesNotVouchForStart`).
+  `TestSpikedNeighbourDoesNotVouchForStart`, `TestR162LostTrashDeathIsRefused`,
+  `TestR162DoubledDeathIsRefused`). Still open: when the fight length is exactly the END's stamp
+  minus the START's, the run does not end before that END, and nothing refuses it. A death after a
+  quiet stretch is then dropped when the zone exit is stamped back to the END, and a spiked copy of a
+  death inside the pull is counted as a second one.
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.

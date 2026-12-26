@@ -1909,58 +1909,65 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "bound = min(bound, max(f.EndMs, e.TimeMs))\n",
-    "new": "_ = bound\n",
-    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
-    "rule": "a fight length past the fight's latest line is no lost line"
+    "old": "(steppedBack || diedTwice)",
+    "new": "(steppedBack || diedTwice || true)",
+    "killed_by": "TestOffChainBossOnASteadyClock",
+    "rule": "a fight length past the run's end is no lost line on a steady clock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "bound = min(bound, max(f.EndMs, e.TimeMs))",
-    "new": "bound = min(bound, e.TimeMs)",
-    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
-    "rule": "a line stamped past the END but read before it counts"
+    "old": "(steppedBack || diedTwice)",
+    "new": "(steppedBack && false || diedTwice)",
+    "killed_by": "TestOffChainBossOnASteadyClock",
+    "rule": "a clock that steps back refuses the night"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "unvouchedMs = max(unvouchedMs, min(buffsBound, e.TimeMs))",
-    "new": "_ = buffsBound",
-    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
-    "rule": "a line of the tail counts"
+    "old": "(steppedBack || diedTwice)",
+    "new": "steppedBack",
+    "killed_by": "TestOffChainBossOnASteadyClock",
+    "rule": "two deaths of one player in a pull refuse the night"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tafterBuffs = buffsOnly\n",
-    "new": "\t\t\tafterBuffs = true\n",
-    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
-    "rule": "only the run's first boss follows its buff lines"
+    "old": "if enabled && e.TimeMs < lastMs {",
+    "new": "if enabled && e.TimeMs <= lastMs {",
+    "killed_by": "TestOffChainBossOnASteadyClock",
+    "rule": "two lines on one stamp are no step back"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "afterBuffs, buffsBound = false, 0",
-    "new": "afterBuffs = false",
-    "killed_by": "TestBuffsBoundEndsWithItsBoss",
-    "rule": "the bound of a boss after buff lines ends with that boss"
+    "old": "if enabled && e.TimeMs < lastMs {",
+    "new": "if e.TimeMs < lastMs {",
+    "killed_by": "TestOffChainBossOnASteadyClock",
+    "rule": "a line outside says nothing about the run's clock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)",
-    "new": "_ = opensBuff(e, p.PrepAuraCategories)",
-    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
-    "rule": "any other line before the boss ends it"
+    "old": "steppedBack, diedTwice = false, false",
+    "new": "diedTwice = false",
+    "killed_by": "TestClockSignsEndWithTheirRun",
+    "rule": "a step back belongs to its run"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "buffsOnly = buffsOnly && opensBuff(",
-    "new": "buffsOnly = opensBuff(",
-    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
-    "rule": "another line first, then a flask, is no buffs-only opening"
+    "old": "steppedBack, diedTwice = false, false",
+    "new": "steppedBack = false",
+    "killed_by": "TestClockSignsEndWithTheirRun",
+    "rule": "two deaths belong to their run"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tclear(died)\n",
+    "new": "",
+    "killed_by": "TestOffChainBossOnASteadyClock",
+    "rule": "a death in each of two pulls is no copy"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "r.AmbiguousClock = r.EndMs < unvouchedMs",
     "new": "r.AmbiguousClock = r.EndMs <= unvouchedMs",
-    "killed_by": "TestOffChainStartBoundaries"
+    "killed_by": "TestOffChainBossOnASteadyClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -77,51 +76,29 @@ func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor, du
 	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", fixture.Number(durationMs))
 }
 
-// knownMapZero: err is one of the two known refusals of a header-only map 0
-// night. After trash the copy differs only in reading the last pull as cut:
-// its partial flag, and one partialFight flag for each player with a row for
-// that pull (TestR162MapZeroRunEndingInTrashIsRefused). Without trash the copy
-// of two bosses has no trusted clock and gives no night
-// (TestR162MapZeroTwoPullsClockIsRefused).
-func knownMapZero(t *testing.T, err error, trash bool, source Analysis, copied []Analysis) bool {
+// knownMapZero: err is the known refusal of a header-only map 0 night that ends
+// in trash (TestR162MapZeroRunEndingInTrashIsRefused). A run on map 0 does not
+// keep the zone line that ends it, so its copy reads the last pull as cut and
+// scores it so. That is the only reason: with the source's last line, that zone
+// line, the copy reads as the source.
+func knownMapZero(t *testing.T, err error, raw, copied []byte, source Analysis, again []Analysis, c cfg.Config) bool {
 	t.Helper()
-	if trash && (!errors.Is(err, ErrTrimDifference) || len(copied) != 1) ||
-		!trash && (!errors.Is(err, ErrNightIdentity) || len(copied) != 0 || source.Bosses != 2) {
+	if !errors.Is(err, ErrTrimDifference) || len(again) != 1 {
 		return false
 	}
-	if !trash {
-		copied = []Analysis{source}
-	}
-	var nights [2]map[string]any
-	for i, a := range []Analysis{source, copied[0]} {
-		if err := json.Unmarshal(a.Night.Bytes, &nights[i]); err != nil {
-			t.Fatal(err)
-		}
-		delete(nights[i], "contentHash")
-		delete(nights[i], "sourceLog")
+	var night struct{ Raid map[string]any }
+	if err := json.Unmarshal(source.Night.Bytes, &night); err != nil {
+		t.Fatal(err)
 	}
 	// The night file writes map 0 as null.
-	if id, ok := nights[0]["raid"].(map[string]any)["instanceId"]; !ok || id != nil {
+	if id, ok := night.Raid["instanceId"]; !ok || id != nil {
 		return false
 	}
-	if !trash {
-		return len(source.spans) == 2
-	}
-	pulls := nights[1]["fights"].([]any)
-	last := pulls[len(pulls)-1].(map[string]any)
-	if last["partial"] != true {
+	exit := raw[bytes.LastIndexByte(raw[:len(raw)-1], '\n')+1:]
+	if !bytes.Contains(exit, []byte("  ZONE_CHANGE,0,")) || bytes.Contains(copied, exit) {
 		return false
 	}
-	last["partial"] = false
-	for _, p := range nights[1]["players"].(map[string]any) {
-		if f, ok := p.(map[string]any)["fights"].(map[string]any)[last["id"].(string)].(map[string]any); ok {
-			flags := f["flags"].([]any)
-			if f["flags"] = slices.DeleteFunc(slices.Clone(flags), func(flag any) bool { return flag == "partialFight" }); len(flags) != len(f["flags"].([]any))+1 {
-				return false
-			}
-		}
-	}
-	return reflect.DeepEqual(nights[0], nights[1])
+	return trimmedNightEquivalent(source, analyses(t, append(slices.Clone(copied), exit...), c)) == nil
 }
 
 func genPages(t *testing.T, raw []byte, c cfg.Config) (out []string) {
@@ -210,13 +187,8 @@ func TestR162OneRuleGenerated(t *testing.T) {
 								t.Fatalf("%s run %d copy: %v", id, i, err)
 							}
 							copies++
-							// Known on main: header only, trash after a run on map 0
-							// (TestR162MapZeroRunEndingInTrashIsRefused). Only that
-							// night, and only its last pull read as cut.
-							// Without trash, a map 0 night of both pulls has no
-							// trusted clock in the copy
-							// (TestR162MapZeroTwoPullsClockIsRefused).
-							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && knownMapZero(t, err, trash, run, again) {
+							// Known on main: header only, trash after a run on map 0.
+							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && trash && knownMapZero(t, err, raw, b, run, again, c) {
 								known++
 							} else if err != nil {
 								t.Errorf("%s run %d: the worker refuses it: %v", id, i, err)
