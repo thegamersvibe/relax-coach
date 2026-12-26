@@ -74,7 +74,7 @@ func withRoleUtility(f model.Fight, events []model.Event, v *playerView, all map
 		return parts
 	}
 	built := makePart("utility", []measure{{"dispels", value}}, map[string]float64{"dispels": 100}, maps.Clone(base.Counts), c)
-	return keepUtility(parts, i, built, partWeights(v.role, c), c)
+	return (&utilityChoice{base: parts[i], built: built}).apply(parts, i, partWeights(v.role, c), c)
 }
 
 // Reuse the exact candidate retained on a W3 tank row. If it was dropped,
@@ -92,7 +92,7 @@ func recheckTankUtility(parts []partResult, c cfg.Config) []partResult {
 			value := div(integer(counts["points_tenths.dispels"]), integer(10))
 			p = makePart("utility", []measure{{"dispels", value}}, map[string]float64{"dispels": 100}, maps.Clone(counts), c)
 		}
-		return keepUtility(parts, i, p, partWeights("tank", c), c)
+		return (&utilityChoice{base: parts[i], built: p}).apply(parts, i, partWeights("tank", c), c)
 	}
 	return parts
 }

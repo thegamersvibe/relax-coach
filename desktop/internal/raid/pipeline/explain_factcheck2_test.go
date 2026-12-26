@@ -114,13 +114,13 @@ func TestFactcheckNoSwingFiller(t *testing.T) {
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; 2 aggro episodes") {
 		t.Fatalf("aggro %q", l)
 	}
-	if len(next) != 1 || !strings.HasPrefix(next[0], "Stay off the boss's threat: 2 aggro episodes (a cause of the −") {
+	if len(next) != 1 || !strings.HasPrefix(next[0], "Stay off the boss's threat: 2 aggro episodes (−2.0 points)") {
 		t.Fatalf("aggro fix %q", next)
 	}
 }
 
-// Rule 10 and 12: fixes are ranked by the points their own cause lost, not
-// by the whole part's loss; a mechanics fix carries its measure's share.
+// Rule 10 and 12: fixes are ranked by what their own cause cost the night, not
+// by the whole part's loss, and carry that cost.
 func TestFactcheckFixesRankedByCauseLoss(t *testing.T) {
 	in := dpsInput(t)
 	f := in.Fights["f1"]
@@ -131,12 +131,8 @@ func TestFactcheckFixesRankedByCauseLoss(t *testing.T) {
 	in.Night.Fights[0].Parts[4] = part("preparation", 500, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 500))
 	in.Summary.Parts["preparation"] = rat(500)
 	_, next := explainShown(in)
-	// Applied losses (COMPILED D27): the published gap of 40.0 split by weight
-	// × missing points on the pull. Mechanics loses 5.7 and Preparation 1.0,
-	// so Mechanics' cause ranks first (nominal, before D27: Preparation 5.6
-	// over Mechanics 8.1's avoidable share of 2.5). The avoidable share ranks
-	// but is not shown as points (#185 B6).
-	want := []string{"Move out of Boiling Water: 3 hits (a cause of the −5.7 points on Mechanics)", "Prepare: enchant back (−1.0 points on Preparation)"}
+	// The stated prices (dpsInput): 4.0 for Boiling Water, 1.5 for Preparation.
+	want := []string{"Move out of Boiling Water: 3 hits (−4.0 points)", "Prepare: enchant back (−1.5 points)"}
 	if !reflect.DeepEqual(next, want) {
 		t.Fatalf("next %q", next)
 	}

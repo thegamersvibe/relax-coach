@@ -81,6 +81,8 @@ type partResult struct {
 	// the coverage basis, so it never changes the fight's coverage, scored
 	// state, night weight, provisional status or rank threshold.
 	addOnly bool
+	// utility is what a built Utility chose from, for scoring the row again.
+	utility *utilityChoice
 }
 
 func floor(a *big.Rat) int {

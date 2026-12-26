@@ -68,7 +68,6 @@ func TestReview185ExemptHitsNeverExplain(t *testing.T) {
 	in.Summary.Parts = map[string]*big.Rat{"mechanics": rat(800)}
 	in.Deaths = nil
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 5, Damage: 9000}}
-	in.DamageTaken = 50000
 	_, next, diag := explainPlayer(in)
 	for _, l := range append(next, diag...) {
 		if strings.Contains(l, "Boiling Water") {
@@ -84,8 +83,8 @@ func TestReview185ExemptHitsNeverExplain(t *testing.T) {
 	}
 }
 
-// #185 B6: a fix never shows a per-cause points figure (its share was taken
-// on another basis than the part's weighted loss).
+// #185 B6: a fix never shows a share of the part's loss ("−2.5 of the −5.8").
+// Its one figure is the scorer's cost of the mistake.
 func TestReview185NoPerCausePoints(t *testing.T) {
 	in := dpsInput(t)
 	f := in.Fights["f1"]
@@ -102,7 +101,7 @@ func TestReview185NoPerCausePoints(t *testing.T) {
 		}
 		if strings.HasPrefix(l, "Move out of Boiling Water: 3 hits") {
 			found = true
-			if !strings.HasSuffix(l, "(a cause of the −5.8 points on Mechanics)") {
+			if !strings.HasSuffix(l, "(−4.0 points)") {
 				t.Fatalf("cause fix %q", l)
 			}
 		}

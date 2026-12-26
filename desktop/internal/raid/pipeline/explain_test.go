@@ -33,6 +33,34 @@ func explainFight(id string, kill bool) model.Fight {
 
 func rat(v int64) *big.Rat { return big.NewRat(v, 10) }
 
+// prices is a stated answer of the scorer for rows no fight stands behind, in
+// tenths per spell id, carrier splash, aggro and preparation. These tests read
+// the wording and the choice; the scorer's own numbers are tested on fights
+// (advice_cost_log_test.go, score/cost_test.go).
+type prices struct {
+	spell               map[int64]int64
+	splash, aggro, prep int64
+}
+
+func (p prices) cost(m score.Mistake) model.Opt {
+	var n int64
+	for _, id := range m.Spells {
+		n += p.spell[id]
+	}
+	if m.Splash {
+		n += p.splash
+	}
+	if m.Aggro {
+		n += p.aggro
+	}
+	if m.Prep {
+		n += p.prep
+	}
+	return model.Some(n)
+}
+
+const water, stranger int64 = 1328846, 900402 // Boiling Water, and an id no rule names
+
 // A DPS who died halfway: output is the biggest weighted loss, so it leads
 // "next raid", with the alive share as the concrete driver.
 func dpsInput(t *testing.T) ExplainInput {
@@ -50,6 +78,7 @@ func dpsInput(t *testing.T) ExplainInput {
 		Fights:  map[string]model.Fight{"f1": f},
 		Deaths:  []DeathView{{Fight: "Old Gloomlurker", Player: "P1", KilledBy: "Shadow Bolt", Cause: "unavoidable"}},
 		Config:  testConfig(t),
+		Cost:    prices{spell: map[int64]int64{water: 40, retiredSpit: 40, stranger: 30}, splash: 25, aggro: 20, prep: 15}.cost,
 		RunKind: model.RunRaid, // a raid night: E3's progress and farm weights apply (#186)
 	}
 }
@@ -129,13 +158,12 @@ func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in.Night.Fights[0].Parts[0].Evidence.Counts["alive_ms"] = 60000
 	in.Deaths = nil
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}, "Rotting Spit": {Hits: 1, Damage: 1000}}
-	in.DamageTaken = 50000
 	why, next := explainShown(in)
 	// Admitted hits only (the scorer's keys), not the raw tally (#185 B5).
 	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−9.9): avoidable: 3 hits of Boiling Water (90% of max health taken)" {
 		t.Fatalf("mechanics line %q", l)
 	}
-	if next[0] != "Move out of Boiling Water: 3 hits (−9.9 points on Mechanics)" {
+	if next[0] != "Move out of Boiling Water: 3 hits (−4.0 points)" {
 		t.Fatalf("next raid %q", next)
 	}
 }

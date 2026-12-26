@@ -41,6 +41,7 @@ type mechanicsInput struct {
 	counts    map[string]int64
 	at        []int64
 	encounter int64
+	avoid     *avoidTerms
 }
 
 // mechanics builds the mechanics part; raid is a raid run, where a tank's
@@ -76,7 +77,8 @@ func mechanicsInputs(f model.Fight, v *playerView, deaths []model.Death, c cfg.C
 	}
 	counts["death_severity_num"], counts["death_severity_den"] = severity.Num().Int64(), severity.Denom().Int64()
 	rule, _ := c.Encounter(f.EncounterID)
-	measures := []measure{{"deaths", nil}, {"avoidable", avoidable(f, v, rule, c, counts)}}
+	terms := &avoidTerms{start: decimal(c.Scoring.CountStartScore), taken: map[int64]*big.Rat{}}
+	measures := []measure{{"deaths", nil}, {"avoidable", avoidable(f, v, rule, c, counts, terms)}}
 	if penalty, ok := c.Scoring.CountPenalties["owned_death"]; ok && d.Present && d.V > 0 {
 		measures[0].value = clamp(sub(decimal(c.Scoring.CountStartScore), mul(decimal(penalty), severity)))
 	}
@@ -102,7 +104,7 @@ func mechanicsInputs(f model.Fight, v *playerView, deaths []model.Death, c cfg.C
 	if v.role == "tank" && raid {
 		weights = tankMechanicsWeights(weights)
 	}
-	return mechanicsInput{measures: measures, weights: weights, counts: counts, at: at, encounter: f.EncounterID}
+	return mechanicsInput{measures: measures, weights: weights, counts: counts, at: at, encounter: f.EncounterID, avoid: terms}
 }
 
 // reliefView gives the episode counter a private view of an off-tank's

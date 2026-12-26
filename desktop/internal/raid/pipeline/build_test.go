@@ -4,19 +4,35 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"reflect"
+	"sync"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 )
 
+// shippedConfig reads the shipped rules once per test run. No test edits those
+// files; one that needs other rules loads its own.
+var shippedConfig = sync.OnceValues(func() (*cfg.Config, error) { return cfg.Load("../../../../rules/raid") })
+
+// testConfig is what cfg.Load returns for the shipped rules: the exported fields
+// are the caller's own copy, and lookups keep answering from the loaded rules
+// whatever a test edits (a plain Snapshot would answer from the edited copy).
 func testConfig(t *testing.T) cfg.Config {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	loaded, err := shippedConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return *c
+	c, own := *loaded, loaded.Snapshot()
+	to, from := reflect.ValueOf(&c).Elem(), reflect.ValueOf(own)
+	for i := range to.NumField() {
+		if to.Type().Field(i).IsExported() {
+			to.Field(i).Set(from.Field(i))
+		}
+	}
+	return c
 }
 
 // A zero Options is usable: a log with no runs builds nothing and no error.

@@ -141,8 +141,9 @@ Adds that have to die:
 - Council of Thorns (3347) is entered with its four bosses and their Treants, so
   it has Output for the first time. Encounters-enabled 1.9.0 lists adds on nine
   bosses; each entry names its evidence.
-- The guard: our own comparison gives no Output on a boss pull where less than
-  10% of the damage dealers' damage hit the boss or a listed add. Listed adds
+- The guard: our own comparison gives only healers an Output (rated by their
+  healing) on a boss pull where less than 10% of the damage dealers' damage hit
+  the boss or a listed add. Listed adds
   count in full here, not half: the guard asks whether the raid was fighting,
   not what the damage is worth. The total is all their damage to hostile units,
   whether the log calls them `Creature-` or `Vehicle-`.
@@ -872,6 +873,9 @@ The same release adds three corrections found replaying a raid night.
   helper ignores trash when the player has any boss row (even unknown); only
   no-boss players use all measured rows. Tied leaders stay null. Votes are
   frozen before trash projection, including for streaming and partial detail.
+  A boss pull votes with the role it publishes, also when a player is a tank
+  there only because he is set up as one (scoring 1.14.0). When tank wins his
+  night vote, his active trash rows follow it.
   Raid runs only: the night vote and the trash projection read the run kind
   the fights layer assigned (`Run.Kind`, the same kind scoring receives).
   Dungeons, mixed-instance dungeons and trash-only runs keep each fight's
@@ -901,7 +905,8 @@ The same release adds three corrections found replaying a raid night.
   warlocks never become tanks from a melee share, and neither does a player
   with no class evidence. Class comes from the fight's talents, prep or
   run-wide class casts, final at run end. Spec alone never
-  assigns tank. Native and worker analysis wire `fights.TalentSpecFor`: the
+  assigns tank on trash; on a raid boss pull tank talents do (scoring 1.14.0,
+  above). Native and worker analysis wire `fights.TalentSpecFor`: the
   spec that fight's own talent snapshots publish in `Fight.Specs` (see
   `docs/raid/CLASS-SPEC.md`); no spec carries across fights.
 - The trash spec branch (a primary-tank spec keeps a measured trash tank over a

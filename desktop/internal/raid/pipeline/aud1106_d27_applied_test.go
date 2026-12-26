@@ -53,8 +53,7 @@ func perfectNight(in *ExplainInput) {
 }
 
 var (
-	d27Why  = regexp.MustCompile(`^(?:Pull [0-9]+: )?([A-Z][a-z]+) [0-9.]+/100 \(−([0-9]+\.[0-9]) weighted points\)`)
-	d27Next = regexp.MustCompile(`−([0-9]+\.[0-9]) points on ([A-Z][a-z]+)`)
+	d27Why = regexp.MustCompile(`^(?:Pull [0-9]+: )?([A-Z][a-z]+) [0-9.]+/100 \(−([0-9]+\.[0-9]) weighted points\)`)
 )
 
 // COMPILED D27 (REVIEW-A05 F2): the card's loss figures use the applied
@@ -78,7 +77,7 @@ func TestD27DpsCardUsesAppliedLosses(t *testing.T) {
 	if want == nominal {
 		t.Fatalf("fixture does not separate applied %s from nominal %s", want, nominal)
 	}
-	why, next := raiderCard(nil, in)
+	why, _ := raiderCard(nil, in)
 	sum, seen := new(big.Rat), false
 	for _, l := range why {
 		m := d27Why.FindStringSubmatch(l)
@@ -96,13 +95,6 @@ func TestD27DpsCardUsesAppliedLosses(t *testing.T) {
 	}
 	if !seen {
 		t.Fatalf("no Preparation loss line in Why: %q", why)
-	}
-	for _, l := range next {
-		for _, m := range d27Next.FindAllStringSubmatch(l, -1) {
-			if m[2] == "Preparation" && m[1] != want {
-				t.Errorf("Next Preparation −%s, want the applied −%s: %q", m[1], want, l)
-			}
-		}
 	}
 	if gap := big.NewRat(1000-in.Night.Tenths.V, 10); sum.Cmp(gap) > 0 {
 		t.Errorf("Why losses add up to %s, more than the gap %s: %q", sum.FloatString(1), gap.FloatString(1), why)

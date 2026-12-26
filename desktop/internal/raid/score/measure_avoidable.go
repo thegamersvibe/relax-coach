@@ -31,8 +31,9 @@ import (
 // explanation never shows a mechanic's all-hit total: avoidable_spell_<id>_hits
 // and _damage (admitted hits on him of an eligible per-spell mechanic) and
 // carrier_aura_<id>_hits (splash hits charged to him as that aura's holder),
-// each written only when above zero.
-func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64) *big.Rat {
+// each written only when above zero. terms receives the amounts taken off the
+// start score, for Cost.
+func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64, terms *avoidTerms) *big.Rat {
 	var spells []cfg.Mechanic
 	var carriers []cfg.Mechanic
 	// Eligibility comes from the built-in mechanic set, whatever officers
@@ -105,7 +106,12 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 				missing = missing || !e.Amount.Present
 				hit := effective(e.Amount, e.Overkill)
 				taken += hit
-				weightedTaken = add(weightedTaken, mul(integer(hit), decimal(weight)))
+				weighted := mul(integer(hit), decimal(weight))
+				weightedTaken = add(weightedTaken, weighted)
+				if t := terms.taken[e.SpellID]; t != nil {
+					weighted = add(t, weighted)
+				}
+				terms.taken[e.SpellID] = weighted
 				key := "avoidable_spell_" + strconv.FormatInt(e.SpellID, 10)
 				counts[key+"_hits"]++
 				if hit > 0 {
@@ -117,6 +123,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		if !ok || maxHP <= 0 || missing {
 			return nil
 		}
+		terms.perMax, terms.maxHP = decimal(perMaxHP), maxHP
 		value = sub(value, mul(decimal(perMaxHP), div(weightedTaken, integer(maxHP))))
 	} else if needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, "avoidable_per_maxhp")) {
 		// Officers switched every per-spell mechanic off or to weight 0. A
@@ -172,7 +179,8 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		if !ok {
 			return nil
 		}
-		value = sub(value, mul(decimal(splash), weightedHits))
+		terms.splash = mul(decimal(splash), weightedHits)
+		value = sub(value, terms.splash)
 	}
 	return clamp(value)
 }

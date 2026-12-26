@@ -9,12 +9,13 @@ import (
 
 var (
 	d20WhyLoss  = regexp.MustCompile(`(?:^|: )(Output|Activity|Mechanics|Preparation|Utility|Managing mana)\b[^(]*\(−([0-9]+\.[0-9])(?: weighted points)?\)`)
-	d20NextLoss = regexp.MustCompile(`−([0-9]+\.[0-9]) points on (Output|Activity|Mechanics|Preparation|Utility|Mana)\b|overall gap: ([0-9]+\.[0-9]) weighted points()`)
+	d20NextLoss = regexp.MustCompile(`\(−([0-9]+\.[0-9]) points\)$|overall gap: ([0-9]+\.[0-9]) weighted points`)
 )
 
 // cardOneBasis (COMPILED D20, REVIEW-A10 finding 1) returns every way a card
-// breaks the one-basis rule: a part named in both Why and Next must carry the
-// same number, and the Why and Next losses must be sorted largest first.
+// breaks the one-basis rule: mana named in both Why and Next must carry the
+// same number, and the Why and Next losses must be sorted largest first. The
+// other fixes carry the night points of one mistake, not their part's loss.
 func cardOneBasis(explain json.RawMessage) []string {
 	var card struct{ Why, Next []string }
 	if err := json.Unmarshal(explain, &card); err != nil {
@@ -39,8 +40,9 @@ func cardOneBasis(explain json.RawMessage) []string {
 	last = -1.0
 	for _, l := range card.Next {
 		for _, m := range d20NextLoss.FindAllStringSubmatch(l, -1) {
-			if m[3] != "" {
-				m[1], m[2] = m[3], "Mana"
+			mana := m[2] != ""
+			if mana {
+				m[1] = m[2]
 			}
 			// COMPILED D22b: Next is largest first too.
 			if v, _ := strconv.ParseFloat(m[1], 64); last >= 0 && v > last {
@@ -48,8 +50,8 @@ func cardOneBasis(explain json.RawMessage) []string {
 			} else {
 				last = v
 			}
-			if w, ok := why[strings.ToLower(m[2])]; ok && w != m[1] {
-				bad = append(bad, m[2]+": Why −"+w+", Next −"+m[1])
+			if w, ok := why["mana"]; mana && ok && w != m[1] {
+				bad = append(bad, "Mana: Why −"+w+", Next −"+m[1])
 			}
 		}
 	}
