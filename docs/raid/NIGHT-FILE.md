@@ -96,12 +96,17 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   `pull_gap_ms` before the START shows the START spiked, so nothing vouches. A fight line stamped
   more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
   either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
-  off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
-  END, a quiet stretch before a real pull and a clock spike read the same: the run is not
-  published (the pipeline refuses the night, the worker builds none), so a death is never dropped
-  from a published night or counted in it twice (`TestOffChainStartBoundaries`,
-  `TestQuietStretchBossClockIsAmbiguous`, `TestQuietStretchBossNightIsRefused`,
-  `TestSpikedNeighbourDoesNotVouchForStart`).
+  off-chain START that is not shown spiked, its END agrees with it, and the run ends before the
+  START plus the fight length, a quiet stretch before a real pull and a clock spike read the same:
+  the run is not published (the pipeline refuses the night, the worker builds none)
+  (`TestOffChainStartBoundaries`, `TestQuietStretchBossClockIsAmbiguous`,
+  `TestQuietStretchBossNightIsRefused`, `TestSpikedNeighbourDoesNotVouchForStart`).
+  Known limit: such a night is refused even when its clock is fine, for example when the END is the
+  run's last line and the fight length is 1 ms longer than END minus START. The app then saves no
+  night, or only the worker's copy is refused (`TestR162FineClockIsRefused`). A missing night is
+  better than a wrong death count. The refusal does not catch every wrong count, though: when the
+  fight length does not reach past the run's end, a night with a death dropped or counted twice can
+  still be published (`TestR162WrongDeathsAreRefused`, `TestR162DoubledDeathIsRefused`).
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.

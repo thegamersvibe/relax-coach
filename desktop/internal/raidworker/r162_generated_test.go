@@ -3,11 +3,12 @@ package raidworker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -46,7 +47,7 @@ func genLog(t *testing.T, opening string, pulls []genPull, keep func(int) bool, 
 			}
 		}
 		if keep(i) {
-			l.genPull(at, 700001+int64(i), p, players[:p.size])
+			l.genPull(at, 700001+int64(i), p, players[:p.size], 60000)
 			if trash {
 				l.actorsTrash(at+175000, players[:max(p.size, 1)])
 			}
@@ -58,8 +59,9 @@ func genLog(t *testing.T, opening string, pulls []genPull, keep func(int) bool, 
 }
 
 // genPull is actorsPull with an aura list and a class spell, so Preparation is
-// measured and a flask fault shows.
-func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor) {
+// measured and a flask fault shows. The END is stamped 60000 ms after the
+// START; durationMs is the fight length it carries.
+func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor, durationMs int64) {
 	name, d, n := fixture.Text("Practice Keeper"), fixture.Number(p.difficulty), fixture.Number(p.size)
 	l.line(start, "ENCOUNTER_START", fixture.Number(id), name, d, n, fixture.Number(p.instance))
 	for _, a := range players {
@@ -71,7 +73,32 @@ func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor) {
 		l.groupDamage(at, a, l.boss)
 		l.groupDamage(at+1, l.boss, a)
 	}
-	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", "60000")
+	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", fixture.Number(durationMs))
+}
+
+// knownMapZero: err is the known refusal of a header-only map 0 night that ends
+// in trash (TestR162MapZeroRunEndingInTrashIsRefused). A run on map 0 does not
+// keep the zone line that ends it, so its copy reads the last pull as cut and
+// scores it so. That is the only reason: with the source's last line, that zone
+// line, the copy reads as the source.
+func knownMapZero(t *testing.T, err error, raw, copied []byte, source Analysis, again []Analysis, c cfg.Config) bool {
+	t.Helper()
+	if !errors.Is(err, ErrTrimDifference) || len(again) != 1 {
+		return false
+	}
+	var night struct{ Raid map[string]any }
+	if err := json.Unmarshal(source.Night.Bytes, &night); err != nil {
+		t.Fatal(err)
+	}
+	// The night file writes map 0 as null.
+	if id, ok := night.Raid["instanceId"]; !ok || id != nil {
+		return false
+	}
+	exit := raw[bytes.LastIndexByte(raw[:len(raw)-1], '\n')+1:]
+	if !bytes.Contains(exit, []byte("  ZONE_CHANGE,0,")) || bytes.Contains(copied, exit) {
+		return false
+	}
+	return trimmedNightEquivalent(source, analyses(t, append(slices.Clone(copied), exit...), c)) == nil
 }
 
 func genPages(t *testing.T, raw []byte, c cfg.Config) (out []string) {
@@ -160,9 +187,8 @@ func TestR162OneRuleGenerated(t *testing.T) {
 								t.Fatalf("%s run %d copy: %v", id, i, err)
 							}
 							copies++
-							// Known on main: header only, trash after a run on map 0
-							// (TestR162MapZeroRunEndingInTrashIsRefused).
-							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && trash && strings.Contains(fmt.Sprint(pulls), "{0 ") {
+							// Known on main: header only, trash after a run on map 0.
+							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && trash && knownMapZero(t, err, raw, b, run, again, c) {
 								known++
 							} else if err != nil {
 								t.Errorf("%s run %d: the worker refuses it: %v", id, i, err)
