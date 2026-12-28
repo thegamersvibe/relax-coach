@@ -70,7 +70,7 @@ func TestUnitOnBothSidesStaysAnEnemy(t *testing.T) {
 			events++
 		}
 	}
-	if events != 1 || len(queries)-events > 2 { // the login check and the report, as before
+	if events != 1 || len(queries)-events != 1 { // the report itself, as before
 		t.Errorf("%d requests, %d for events", len(queries), events)
 	}
 }

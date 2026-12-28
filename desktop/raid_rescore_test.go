@@ -50,14 +50,22 @@ func TestRaidGrownLogRescorer(t *testing.T) {
 	game, _, b := raidOpeningFixture(t)
 	path, full := raidAutoLog(t, game)
 	raidAutoUploads(t, b, true, true)
-	in, err := b.rescoreGrownLog(context.Background(), upload.RawInput{Path: path, Found: &upload.Found{}})
+	old, _, err := b.uploadOnlyInput(path)
+	if err != nil || old.Found == nil {
+		t.Fatal("no upload-only input", err)
+	}
+	full = append(full, '\n')
+	if err := os.WriteFile(path, full, 0600); err != nil {
+		t.Fatal(err)
+	}
+	in, _, err := b.rescoreGrownLog(context.Background(), old)
 	if err != nil || in.Found == nil || in.Found.Source.SHA256 != raidUploadHash(full) || len(in.Nights) != 0 || in.Path != path {
 		t.Fatalf("%+v %v", in, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), -time.Second)
 	defer cancel()
-	for _, old := range []upload.RawInput{{Path: path}, {Path: path, Found: &upload.Found{}}} {
-		if _, err := b.rescoreGrownLog(ctx, old); err == nil {
+	for _, old := range []upload.RawInput{{Path: path}, old} {
+		if _, _, err := b.rescoreGrownLog(ctx, old); err == nil {
 			t.Fatal("scored after the app closed")
 		}
 	}

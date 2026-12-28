@@ -33,7 +33,9 @@ type Status struct {
 	// a build with the switch on; empty in the default build.
 	UploadOnlyNote string
 	Role, Message  string
-	PackMessage    string
+	// PackMessage: nights an automatic new score left out, then the browse
+	// pack or removal notice.
+	PackMessage string
 	// RemovedLog is the combat log of the upload-only job whose removal
 	// PackMessage reports (UploadOnlyRemoved or UploadOnlySiteOffRemoved):
 	// the log stays on disk, and Settings and the Raids page offer to score it
@@ -75,6 +77,7 @@ type uploadState struct {
 	PackFormatOneUntil map[string]time.Time `json:"packFormatOneUntil,omitempty"`
 	PackNotice         string               `json:"packNotice,omitempty"`
 	Enabled            *bool                `json:"enabled,omitempty"`
+	LeftOut            []leftOutLog         `json:"leftOut,omitempty"`
 	NoticeSeen         bool                 `json:"noticeSeen"`
 	Jobs               []queued             `json:"jobs"`
 	Abandon            []string             `json:"abandon,omitempty"`
@@ -97,7 +100,7 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
-	rescorer        func(context.Context, RawInput) (RawInput, error)
+	rescorer        func(context.Context, RawInput) (RawInput, []string, error)
 	serverScoring   bool                          // build switch (ServerScoringLive or a test override)
 	site            siteSwitch                    // the site's switch as this session's latest /me answered it
 	removed         removedLog                    // the removed upload-only job's log, this session only
@@ -341,7 +344,7 @@ func (m *Manager) Status() Status {
 	s := m.status
 	v := statusView{linked: m.transport.Linked()}
 	s.Message = m.lineLocked(v)
-	s.PackMessage = m.state.PackNotice
+	s.PackMessage = m.packMessageLocked()
 	s.RemovedLog = m.removedLocked()
 	s.Linked = v.linked
 	s.Enabled = m.enabledLocked()
@@ -429,11 +432,12 @@ func (m *Manager) wakeLocked() {
 	default:
 	}
 }
-func (m *Manager) Enqueue(in RawInput) error { return m.enqueue(in, nil) }
+func (m *Manager) Enqueue(in RawInput) error { return m.enqueue(in, nil, nil) }
 
 // enqueue is Enqueue; a non-nil grown is the job that in, a fresh score of its
-// longer log, replaces. If that job is no longer as it was, nothing changes.
-func (m *Manager) enqueue(in RawInput, grown *queued) error {
+// longer log, replaces, and leftOut its notices for nights not in it. If that
+// job is no longer as it was, nothing changes.
+func (m *Manager) enqueue(in RawInput, grown *queued, leftOut []string) error {
 	if _, _, _, err := inputMetadata(in); err != nil {
 		return err
 	}
@@ -490,6 +494,9 @@ func (m *Manager) enqueue(in RawInput, grown *queued) error {
 		}
 	}
 	next := queued{}
+	if grown != nil {
+		next.NightsAccepted, next.NightsDone = grown.NightsAccepted, grown.NightsDone
+	}
 	for i := range copyInput.Nights {
 		if n := &copyInput.Nights[i]; carriedNight(grown, *n) {
 			// A pack is bound to its night's bytes, which stay here.
@@ -575,6 +582,7 @@ func (m *Manager) enqueue(in RawInput, grown *queued) error {
 	}
 	next.ID, next.Input = id, copyInput
 	s.Jobs = append(s.Jobs, next)
+	s.LeftOut = m.leftOutLocked(copyInput.Path, leftOut)
 	if err = m.saveLocked(s); err != nil {
 		return err
 	}

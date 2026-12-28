@@ -8,18 +8,26 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
+	"time"
 )
 
 // rescoreLine is the status row "progress" while a grown log is scored again.
 const rescoreLine = "The combat log grew after it was scored. Scoring it again before uploading."
 
+// ErrSourceChanged is the scorer's answer when what it scored is another log.
+var ErrSourceChanged = errSourceChanged
+
 var errRescore = errors.New("The combat log grew after it was scored and could not be scored again:")
 
 // SetRescorer supplies the scorer for a queued log that grew after it was
 // scored. The callback reads the log again and returns the whole new input for
-// the same path; it queues nothing itself.
-func (m *Manager) SetRescorer(score func(context.Context, RawInput) (RawInput, error)) {
+// the same path, with a notice for each night left out of it; it queues
+// nothing itself. The path may hold another file by then: the callback checks
+// the bytes it scored and answers ErrSourceChanged.
+func (m *Manager) SetRescorer(score func(context.Context, RawInput) (RawInput, []string, error)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.rescorer = score
@@ -46,7 +54,7 @@ func (m *Manager) rescore(ctx context.Context, job *queued) error {
 		m.status.Revision++
 	}
 	m.mu.Unlock()
-	next, err := score(ctx, job.Input)
+	next, leftOut, err := score(ctx, job.Input)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -60,12 +68,12 @@ func (m *Manager) rescore(ctx context.Context, job *queued) error {
 		}
 	}
 	if err == nil {
-		err = m.enqueue(next, job)
+		err = m.enqueue(next, job, leftOut)
 	}
 	if err == nil || errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
-	if errors.Is(err, errSourceBusy) || errors.Is(err, errSourceUnavailable) {
+	if errors.Is(err, errSourceBusy) || errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) {
 		return err
 	}
 	return fmt.Errorf("%w %w", errRescore, err)
@@ -101,16 +109,56 @@ func grownLog(ctx context.Context, in RawInput) error {
 // carriedNight: the site already accepted this night (the same boss fights)
 // from the shorter log. The new night file differs at least in the log's
 // digest, so sending it would replace the stored night; it is not sent again.
+// A night an earlier new score left out of the job is still known by its id.
 func carriedNight(old *queued, n NightFile) bool {
 	if old == nil {
 		return false
 	}
 	for _, o := range old.Input.Nights {
-		if nightIdentity(o) == nightIdentity(n) && nightAccepted(*old, o) {
-			return true
+		if nightIdentity(o) == nightIdentity(n) {
+			return nightAccepted(*old, o)
 		}
 	}
-	return false
+	return old.NightsAccepted[nightIdentity(n)] != ""
+}
+
+// leftOutLog names the nights an automatic new score left out of its log's
+// upload. Nobody saw that score's page, so Status shows it for leftOutFor, or
+// until the log is scored again.
+type leftOutLog struct {
+	Path, Text string
+	At         time.Time
+}
+
+const leftOutFor = 7 * 24 * time.Hour
+
+// leftOutLocked is the saved notices after a new score of path.
+func (m *Manager) leftOutLocked(path string, notices []string) []leftOutLog {
+	var out []leftOutLog
+	for _, l := range m.state.LeftOut {
+		if l.Path != path && m.now().Sub(l.At) < leftOutFor {
+			out = append(out, l)
+		}
+	}
+	if len(notices) > 0 {
+		out = append(out, leftOutLog{path, filepath.Base(path) + " was scored again before its upload. " + strings.Join(notices, "; ") + ".", m.now()})
+	}
+	return out
+}
+
+// packMessageLocked is the notice line under the status: the nights left out,
+// then the pack or removal notice.
+func (m *Manager) packMessageLocked() string {
+	var lines []string
+	for _, l := range m.state.LeftOut {
+		if m.now().Sub(l.At) < leftOutFor {
+			lines = append(lines, l.Text)
+		}
+	}
+	if m.state.PackNotice != "" {
+		lines = append(lines, m.state.PackNotice)
+	}
+	return strings.Join(lines, " ")
 }
 
 // unchangedLocked: the job is still queued, active and as this pass took it.

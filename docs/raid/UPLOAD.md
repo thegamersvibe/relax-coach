@@ -96,9 +96,13 @@ A log that was scored while the game still wrote to it is quiet later but
 longer. When it still begins with exactly the scored bytes, the worker scores it
 again (`SetRescorer`, the same admission, save and rules as opening it) and the
 new score replaces the job by the queue's supersession rules. A night the site
-already accepted from the shorter log is not sent again. If scoring fails, the
-job is paused with the reason and a recovery delay. Another log at that path, or
-a shorter one, is a changed source as above.
+already accepted from the shorter log is not sent again. Skip notices of that
+score go to the notice line under the upload status, with the log's file name:
+they stay for seven days, across restarts, or until that log is scored again. If
+scoring fails, the job is paused with the reason and a recovery delay. Another
+log at that path, or a shorter one, is a changed source as above. The scorer
+checks this once more on the bytes it scored, and that they hold no rebuilt log,
+before it saves or queues anything.
 
 ## Raw transfer and recovery
 

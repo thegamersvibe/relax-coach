@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -84,11 +85,11 @@ func TestGrownLogWaitsThenUploadsANewScore(t *testing.T) {
 	}
 	var scores atomic.Int32
 	line := make(chan string, 9)
-	rescore := func(m *Manager) func(context.Context, RawInput) (RawInput, error) {
-		return func(_ context.Context, old RawInput) (RawInput, error) {
+	rescore := func(m *Manager) func(context.Context, RawInput) (RawInput, []string, error) {
+		return func(_ context.Context, old RawInput) (RawInput, []string, error) {
 			scores.Add(1)
 			line <- m.Status().Message
-			return scoredAt(old.Path, long, "a"), nil
+			return scoredAt(old.Path, long, "a"), nil, nil
 		}
 	}
 	m.SetRescorer(rescore(m))
@@ -133,8 +134,8 @@ func TestGrownLogKeepsAcceptedNights(t *testing.T) {
 	if err := m.Enqueue(in); err != nil {
 		t.Fatal(err)
 	}
-	m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, error) {
-		return scoredAt(old.Path, long, "a", "c"), nil
+	m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, []string, error) {
+		return scoredAt(old.Path, long, "a", "c"), nil, nil
 	})
 	m.Start()
 	waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(f.seen(), "night") })
@@ -171,9 +172,9 @@ func TestReplacedLogStillStops(t *testing.T) {
 				t.Fatal(err)
 			}
 			var scores atomic.Int32
-			m.SetRescorer(func(context.Context, RawInput) (RawInput, error) {
+			m.SetRescorer(func(context.Context, RawInput) (RawInput, []string, error) {
 				scores.Add(1)
-				return RawInput{}, errors.New("not reached")
+				return RawInput{}, nil, errors.New("not reached")
 			})
 			if c.now == nil {
 				if err := os.Remove(in.Path); err != nil {
@@ -205,17 +206,17 @@ func TestRescoreNeverLoops(t *testing.T) {
 			}
 			writeLog(t, in.Path, long, 2*QuietPeriod)
 			var scores atomic.Int32
-			m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, error) {
+			m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, []string, error) {
 				scores.Add(1)
 				if mode == "score fails" {
-					return RawInput{}, errors.New("invented reason")
+					return RawInput{}, nil, errors.New("invented reason")
 				}
 				if mode != "written again" {
 					writeLog(t, old.Path, append(append([]byte(nil), long...), "more\n"...), 2*QuietPeriod)
-					return scoredAt(old.Path, long, "a"), nil
+					return scoredAt(old.Path, long, "a"), nil, nil
 				}
 				now := time.Now()
-				return scoredAt(old.Path, long, "a"), os.Chtimes(old.Path, now, now)
+				return scoredAt(old.Path, long, "a"), nil, os.Chtimes(old.Path, now, now)
 			})
 			m.Start()
 			waitStatus(t, m, func(s Status) bool { return !s.Busy && scores.Load() == 1 })
@@ -250,14 +251,14 @@ func TestNewerScoreWinsOverRescore(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeLog(t, in.Path, long, 2*QuietPeriod)
-	m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, error) {
+	m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, []string, error) {
 		if err := m.Enqueue(scoredAt(old.Path, long, "a", "c")); err != nil {
 			t.Error(err)
 		}
-		return scoredAt(old.Path, long, "a"), nil
+		return scoredAt(old.Path, long, "a"), nil, nil
 	})
 	// The job left the queue just before the worker's score was queued.
-	if err := m.enqueue(scoredAt(in.Path, long, "a"), &queued{ID: "gone", Input: in}); !errors.Is(err, context.Canceled) {
+	if err := m.enqueue(scoredAt(in.Path, long, "a"), &queued{ID: "gone", Input: in}, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("queued a score for a job that is gone: %v", err)
 	}
 	m.Start()
@@ -265,5 +266,59 @@ func TestNewerScoreWinsOverRescore(t *testing.T) {
 	m.Close()
 	if !reflect.DeepEqual(f.nights, []string{"a", "c"}) || !reflect.DeepEqual(f.raws, []string{sum(long)}) {
 		t.Fatalf("nights %v, raw %v", f.nights, f.raws)
+	}
+}
+
+// Two new scores of one log: the first leaves the accepted night out, the next
+// has it again. It is still known as accepted. The notice for a night left out
+// goes with the score that left it out, and other logs' notices stay a week.
+func TestGrownLogRemembersANightLeftOut(t *testing.T) {
+	f := &growTransport{testTransport: testTransport{linked: true}, rawErr: errors.New("invented transfer failure")}
+	m := growManager(t, t.TempDir(), f)
+	log := []byte("Invented log\n")
+	in := rawInput(t, log)
+	if err := m.Enqueue(in); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.state.LeftOut = []leftOutLog{{"old", "Invented old notice.", time.Now().Add(-leftOutFor)}, {"other", "Invented other notice.", time.Now()}}
+	m.state.PackNotice = "Invented pack notice."
+	m.mu.Unlock()
+	var scores atomic.Int32
+	m.SetRescorer(func(_ context.Context, old RawInput) (RawInput, []string, error) {
+		b, err := os.ReadFile(old.Path)
+		if scores.Add(1) == 1 {
+			return scoredAt(old.Path, b, "b"), []string{"Invented night a", "Invented night c"}, err
+		}
+		return scoredAt(old.Path, b, "a", "b"), nil, err
+	})
+	m.Start()
+	for i, want := range []string{
+		"Invented other notice. Invented pack notice.",
+		"Invented other notice. " + "combat.txt was scored again before its upload. Invented night a; Invented night c. Invented pack notice.",
+		"Invented other notice. Invented pack notice.",
+	} {
+		if i > 0 {
+			log = append(log, "Invented rest\n"...)
+			if i == 2 {
+				f.mu.Lock()
+				f.rawErr = nil
+				f.mu.Unlock()
+			}
+			writeLog(t, in.Path, log, 2*QuietPeriod)
+			m.Wake()
+		}
+		waitStatus(t, m, func(s Status) bool {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return !s.Busy && len(f.raws) == i+1
+		})
+		if got := strings.Replace(m.Status().PackMessage, filepath.Base(in.Path), "combat.txt", 1); got != want {
+			t.Errorf("score %d: notice %q, want %q", i, got, want)
+		}
+	}
+	m.Close()
+	if !reflect.DeepEqual(f.nights, []string{"a", "b"}) {
+		t.Fatalf("nights sent %v, want each once", f.nights)
 	}
 }
