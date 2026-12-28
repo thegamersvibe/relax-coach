@@ -532,6 +532,20 @@ if GQ_SRC:
         check('Hall of Thanes' in names, 'Hall of Thanes suggested near level 10-13 for a Dwarf')
         check('Ragefire Chasm' not in names, 'Horde-only Ragefire Chasm hidden for Alliance')
 
+# 2b. The journal's classOnly is one class or a list of classes (synthetic journal)
+print('== scenario: journal quests for one class and for several')
+for cls, want in (('WARRIOR', {'Open': None, 'One': 'WARRIOR', 'Several': 'WARRIOR, PALADIN'}),
+                  ('PALADIN', {'Open': None, 'Several': 'WARRIOR, PALADIN'}), ('MAGE', {'Open': None})):
+    L, G, FC, c = client({'class': cls}, gq=False, fdj=False, pre='''
+      ForeverDungeonJournal_NS = { DB = { ["Copper Vault"] = { level = "18-25", quests = {
+        { id = 810001, name = "Open" }, { id = 810002, name = "One", classOnly = "WARRIOR" },
+        { id = 810003, name = "Several", classOnly = { "WARRIOR", "PALADIN" } },
+        { id = 810004, name = "Number", classOnly = 7 }, { id = 810005, name = "Nested", classOnly = { { "WARRIOR" } } } } } } }''')
+    dg = c.dungeons
+    rows = dg.list[1].quests if dg and dg.list and dg.list[1] else {}
+    got = {rows[i].name: rows[i].classOnly for i in range(1, len(rows) + 1)}
+    check(got == want and c.lastError is None, f'{cls}: dungeon quests for this class, the classes as text ({got})')
+
 # 3. Level 1: no gear nagging
 print('== scenario: level 1')
 L, G, FC, c = client({'level': 1, 'zone': 'Coldridge Valley', 'unspent': 0, 'talents': [['Arms', {}], ['Fury', {}], ['Protection', {}]]})
