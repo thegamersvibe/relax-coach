@@ -97,6 +97,7 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
+	rescorer        func(context.Context, RawInput) (RawInput, error)
 	serverScoring   bool                          // build switch (ServerScoringLive or a test override)
 	site            siteSwitch                    // the site's switch as this session's latest /me answered it
 	removed         removedLog                    // the removed upload-only job's log, this session only
@@ -428,7 +429,11 @@ func (m *Manager) wakeLocked() {
 	default:
 	}
 }
-func (m *Manager) Enqueue(in RawInput) error {
+func (m *Manager) Enqueue(in RawInput) error { return m.enqueue(in, nil) }
+
+// enqueue is Enqueue; a non-nil grown is the job that in, a fresh score of its
+// longer log, replaces. If that job is no longer as it was, nothing changes.
+func (m *Manager) enqueue(in RawInput, grown *queued) error {
 	if _, _, _, err := inputMetadata(in); err != nil {
 		return err
 	}
@@ -464,6 +469,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if !m.enabledLocked() {
 		return errors.New("Uploads are off in Settings.")
 	}
+	if grown != nil && !m.unchangedLocked(grown) {
+		return context.Canceled
+	}
 	defer m.cleanPacksLocked()
 	officer := m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin")
 	if m.status.Role != "" && !officer || m.status.Role == "" && m.packBuilder != nil {
@@ -479,6 +487,14 @@ func (m *Manager) Enqueue(in RawInput) error {
 			if officer && m.packBuilder != nil && len(n.PackRefs) == 0 && n.PackError == "" {
 				n.PackPending = true
 			}
+		}
+	}
+	next := queued{}
+	for i := range copyInput.Nights {
+		if n := &copyInput.Nights[i]; carriedNight(grown, *n) {
+			// A pack is bound to its night's bytes, which stay here.
+			n.PackRefs, n.PackError, n.PackPending = nil, "", false
+			acceptNight(&next, *n)
 		}
 	}
 	data, _ = json.Marshal(copyInput)
@@ -557,7 +573,8 @@ func (m *Manager) Enqueue(in RawInput) error {
 			i++
 		}
 	}
-	s.Jobs = append(s.Jobs, queued{ID: id, Input: copyInput})
+	next.ID, next.Input = id, copyInput
+	s.Jobs = append(s.Jobs, next)
 	if err = m.saveLocked(s); err != nil {
 		return err
 	}
@@ -842,6 +859,10 @@ func (m *Manager) loop() {
 				err, errGen = packErr, packGen
 			}
 		}
+		// The log is quiet but no longer the scored size: score it again.
+		if job != nil && errors.Is(err, errSourceChanged) {
+			err = m.rescore(ctx, job)
+		}
 		cancel()
 		m.mu.Lock()
 		m.active = nil
@@ -1046,7 +1067,7 @@ func (m *Manager) loop() {
 				m.mu.Unlock()
 				continue
 			}
-			if job != nil && (errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || rawErr != nil) {
+			if job != nil && (errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || errors.Is(err, errRescore) || rawErr != nil) {
 				if m.failedJobLocked(*job, err, failure) {
 					timer.Stop()
 					m.wakeLocked()

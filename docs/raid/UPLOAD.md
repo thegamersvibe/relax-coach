@@ -92,6 +92,14 @@ persisted one-minute retry time, without retirement or a failure increment, so
 ready jobs can run first. Source files are only opened for reading:
 they are never rewritten, moved or deleted, including after upload completion.
 
+A log that was scored while the game still wrote to it is quiet later but
+longer. When it still begins with exactly the scored bytes, the worker scores it
+again (`SetRescorer`, the same admission, save and rules as opening it) and the
+new score replaces the job by the queue's supersession rules. A night the site
+already accepted from the shorter log is not sent again. If scoring fails, the
+job is paused with the reason and a recovery delay. Another log at that path, or
+a shorter one, is a changed source as above.
+
 ## Raw transfer and recovery
 
 - Gzip members end on line boundaries, at most 4 MiB raw per member. Whole

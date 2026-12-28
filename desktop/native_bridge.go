@@ -205,6 +205,9 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	ctx, cancel := context.WithCancel(context.Background())
 	// A refused hosted baseline shows on the guild upload line, like other start-up upload problems.
 	b := &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
+	if s.uploads != nil && rulesErr == nil {
+		s.uploads.SetRescorer(b.rescoreGrownLog)
+	}
 	// Raids also opens for the linked site's officer: only the upload
 	// manager's fresh /me answer decides, never Status' last-good role.
 	a.mu.Lock()
