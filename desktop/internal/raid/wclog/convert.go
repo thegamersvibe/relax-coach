@@ -49,6 +49,7 @@ type fightUnits struct {
 	group         map[int64]bool
 	enemyPlayers  map[int64]bool
 	friendlyNPCs  map[int64]bool
+	enemyNPCs     map[int64]bool
 	enemyPets     map[int64]bool
 	encounterFrom float64
 }
@@ -97,7 +98,7 @@ func NewWriter(w io.Writer, r Report, zone *time.Location) *Writer {
 	}
 	for i := range r.Fights {
 		f := &r.Fights[i]
-		u := &fightUnits{Fight: f, group: set(f.FriendlyPlayers), enemyPlayers: set(f.EnemyPlayers), friendlyNPCs: refs(f.FriendlyNPCs), enemyPets: refs(f.EnemyPets)}
+		u := &fightUnits{Fight: f, group: set(f.FriendlyPlayers), enemyPlayers: set(f.EnemyPlayers), friendlyNPCs: refs(f.FriendlyNPCs), enemyNPCs: refs(f.EnemyNPCs), enemyPets: refs(f.EnemyPets)}
 		if f.GameZone != nil {
 			u.zone, u.zoneName = f.GameZone.ID, f.GameZone.Name
 		} else if z, ok := data.EncounterZones[max(f.Encounter, f.Original)]; ok {
@@ -169,7 +170,7 @@ func (c *Writer) unit(id, instance int64) string {
 		} else if c.fight.enemyPets[id] {
 			flags = data.Flags.EnemyPet
 		}
-	case c.fight.friendlyNPCs[id]:
+	case c.fight.friendlyNPCs[id] && !c.fight.enemyNPCs[id]: // a boss can be on both lists: an enemy
 		flags = data.Flags.FriendlyNPC
 	}
 	return fmt.Sprintf("%s,%s,%s,0x80000000", c.guid(id, instance), quote(name), flags)

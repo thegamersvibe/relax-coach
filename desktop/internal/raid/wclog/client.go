@@ -189,7 +189,7 @@ func (c *Client) Import(ctx context.Context, report, id string, zone *time.Locat
 
 const reportQuery = `query($code:String!){reportData{report(code:$code){code title startTime endTime region{slug}
 masterData{actors{id gameID name type petOwner server} abilities{gameID name type}}
-fights{id encounterID originalEncounterID startTime endTime gameZone{id name} friendlyPlayers enemyPlayers friendlyNPCs{id} enemyPets{id}}}}}`
+fights{id encounterID originalEncounterID startTime endTime gameZone{id name} friendlyPlayers enemyPlayers friendlyNPCs{id} enemyNPCs{id} enemyPets{id}}}}}`
 
 const eventsQuery = `query($code:String!,$from:Float!,$to:Float!){reportData{report(code:$code){
 events(startTime:$from,endTime:$to,limit:10000,includeResources:true,useActorIDs:true,useAbilityIDs:true){data nextPageTimestamp}}}}`
