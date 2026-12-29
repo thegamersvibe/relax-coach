@@ -48,6 +48,7 @@ type Status struct {
 type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
 	NightsAccepted   map[string]string `json:"nightsAccepted,omitempty"`
+	NightsCarried    []string          `json:"nightsCarried,omitempty"` // ids in NightsAccepted whose bytes here the site does not have (carriedNight)
 	PacksDone        []string          `json:"packsDone,omitempty"`
 	PackFormat       int               `json:"packFormat,omitempty"` // legacy job-wide selection
 	PackFormats      map[string]int    `json:"packFormats,omitempty"`
@@ -502,13 +503,14 @@ func (m *Manager) enqueue(in RawInput, grown *queued, leftOut []string) error {
 			// A pack is bound to its night's bytes, which stay here.
 			n.PackRefs, n.PackError, n.PackPending = nil, "", false
 			acceptNight(&next, *n)
+			next.NightsCarried = append(next.NightsCarried, nightIdentity(*n))
 		}
 	}
 	data, _ = json.Marshal(copyInput)
 	h := sha256.Sum256(data)
 	id := hex.EncodeToString(h[:])
 	for _, j := range m.state.Jobs {
-		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
+		if j.ID == id && !j.Stopped && len(j.NightsCarried) == 0 && reflect.DeepEqual(j.Input, copyInput) {
 			// Asking again tries again: a job a non-retryable failure left
 			// has no timer. An ordinary wake: cooldowns still hold.
 			m.wakeLocked()
@@ -519,7 +521,8 @@ func (m *Manager) enqueue(in RawInput, grown *queued, leftOut []string) error {
 	// changes; the original manifest inputs remain frozen across restart.
 	for i, j := range m.state.Jobs {
 		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) && (j.Input.Found == nil) == (copyInput.Found == nil) {
-			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
+			scored := copyInput.Nights
+			copyInput.Nights = mergeNights(j.Input.Nights, scored)
 			// The queued manifest is frozen: a later capture never adds,
 			// replaces or drops its prep.
 			copyInput.Prep = j.Input.Prep
@@ -529,6 +532,7 @@ func (m *Manager) enqueue(in RawInput, grown *queued, leftOut []string) error {
 			s := m.state
 			s.Jobs = append([]queued(nil), s.Jobs...)
 			resetChangedPacks(&s.Jobs[i], copyInput)
+			sendCarried(&s.Jobs[i], scored)
 			s.Jobs[i].Input = copyInput
 			if err := m.saveLocked(s); err != nil {
 				return err
@@ -991,7 +995,7 @@ func (m *Manager) loop() {
 				for _, current := range m.state.Jobs {
 					if current.ID != job.ID {
 						s.Jobs = append(s.Jobs, current)
-					} else if !reflect.DeepEqual(current.Input, job.Input) {
+					} else if !sameScore(current, *job) {
 						// A new score arrived during this transfer; finish its night files next.
 						current.RawDone = true
 						s.Jobs = append(s.Jobs, current)

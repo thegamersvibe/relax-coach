@@ -38,6 +38,9 @@ func acceptNight(j *queued, n NightFile) {
 		accepted[id] = key
 	}
 	accepted[nightIdentity(n)] = nightKey(n)
+	setAccepted(j, accepted)
+}
+func setAccepted(j *queued, accepted map[string]string) {
 	j.NightsAccepted = accepted
 	j.NightsDone = nil
 	for _, key := range accepted {

@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 )
@@ -122,6 +124,30 @@ func carriedNight(old *queued, n NightFile) bool {
 	return old.NightsAccepted[nightIdentity(n)] != ""
 }
 
+// sendCarried: the user scored these nights again, so the ones only carried
+// over from the shorter log go out after all, each before its pack.
+func sendCarried(j *queued, scored []NightFile) {
+	accepted := maps.Clone(j.NightsAccepted)
+	var carried []string
+	for _, id := range j.NightsCarried {
+		if slices.ContainsFunc(scored, func(n NightFile) bool { return nightIdentity(n) == id }) {
+			delete(accepted, id)
+		} else {
+			carried = append(carried, id)
+		}
+	}
+	if len(carried) != len(j.NightsCarried) {
+		j.NightsCarried = carried
+		setAccepted(j, accepted)
+	}
+}
+
+// sameScore: no score by the user has joined the job since this copy of it. One
+// with the same bytes shows only in the carried nights it sends.
+func sameScore(a, b queued) bool {
+	return len(a.NightsCarried) == len(b.NightsCarried) && reflect.DeepEqual(a.Input, b.Input)
+}
+
 // leftOutLog names the nights an automatic new score left out of its log's
 // upload. Nobody saw that score's page, so Status shows it for leftOutFor, or
 // until the log is scored again.
@@ -165,7 +191,7 @@ func (m *Manager) packMessageLocked() string {
 func (m *Manager) unchangedLocked(job *queued) bool {
 	for _, j := range m.state.Jobs {
 		if j.ID == job.ID {
-			return m.activeID == j.ID && !j.Stopped && reflect.DeepEqual(j.Input, job.Input)
+			return m.activeID == j.ID && !j.Stopped && sameScore(j, *job)
 		}
 	}
 	return false
