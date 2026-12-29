@@ -534,13 +534,20 @@ if GQ_SRC:
 
 # 2b. The journal's classOnly is one class or a list of classes (synthetic journal)
 print('== scenario: journal quests for one class and for several')
-for cls, want in (('WARRIOR', {'Open': None, 'One': 'WARRIOR', 'Several': 'WARRIOR, PALADIN'}),
-                  ('PALADIN', {'Open': None, 'Several': 'WARRIOR, PALADIN'}), ('MAGE', {'Open': None})):
+for cls, want in (('WARRIOR', {'Open': None, 'One': 'WARRIOR', 'Several': 'WARRIOR, PALADIN',
+                              'One, mixed case': 'Warrior', 'Several, mixed case': 'Warrior, paladin'}),
+                  ('PALADIN', {'Open': None, 'Several': 'WARRIOR, PALADIN', 'Several, mixed case': 'Warrior, paladin'}), ('MAGE', {'Open': None})):
     L, G, FC, c = client({'class': cls}, gq=False, fdj=False, pre='''
       ForeverDungeonJournal_NS = { DB = { ["Copper Vault"] = { level = "18-25", quests = {
         { id = 810001, name = "Open" }, { id = 810002, name = "One", classOnly = "WARRIOR" },
         { id = 810003, name = "Several", classOnly = { "WARRIOR", "PALADIN" } },
-        { id = 810004, name = "Number", classOnly = 7 }, { id = 810005, name = "Nested", classOnly = { { "WARRIOR" } } } } } } }''')
+        { id = 810004, name = "Number", classOnly = 7 }, { id = 810005, name = "Nested", classOnly = { { "WARRIOR" } } },
+        { id = 810006, name = "One, mixed case", classOnly = "Warrior" },
+        { id = 810007, name = "Several, mixed case", classOnly = { "Warrior", "paladin" } },
+        { id = 810008, name = "Number in the list", classOnly = { "WARRIOR", "PALADIN", 7 } },
+        { id = 810009, name = "Gap in the list", classOnly = { "WARRIOR", "PALADIN", [4] = "MAGE" } },
+        { id = 810010, name = "Named entry", classOnly = { "WARRIOR", "PALADIN", also = "MAGE" } },
+        { id = 810011, name = "Empty list", classOnly = {} } } } } }''')
     dg = c.dungeons
     rows = dg.list[1].quests if dg and dg.list and dg.list[1] else {}
     got = {rows[i].name: rows[i].classOnly for i in range(1, len(rows) + 1)}
