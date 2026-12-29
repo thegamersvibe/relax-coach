@@ -3,7 +3,7 @@
 set -euo pipefail
 set +a # bash -a would export every variable below, the client ID too
 cd "$(dirname "$0")/.."
-V=${1:-2.0.0}
+V=${1:-2.1.0}
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Invalid version\n' >&2; exit 1; }
 # Reuse the builder's app-owned floor; a missing/unparseable floor is fatal.
 RAID=$(python3 -B -c 'import runpy,sys; print("yes" if runpy.run_path("scripts/build_guild_bundle.py")["raid_release"](sys.argv[1]) else "no")' "$V")
