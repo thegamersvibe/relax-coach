@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,6 +76,60 @@ func TestRaidGrownLogNamesTheNightLeftOut(t *testing.T) {
 	}
 	if s := next.Status(); s.PackMessage != "" {
 		t.Fatalf("still shown after opening the log: %+v", s)
+	}
+}
+
+// A night whose file is refused has no saved file to queue. The automatic score
+// names it with the reason, next to the night it uploads and when none is left.
+func TestRaidGrownLogNamesTheRefusedNight(t *testing.T) {
+	const refused = "Night %s not queued: its night file was refused (result: missing or duplicate roster identity)."
+	for _, only := range []bool{false, true} {
+		game, a, first := raidOpeningFixture(t)
+		path, short := raidAutoLog(t, game)
+		m, f, stateDir := raidAutoUploads(t, first, true, true)
+		b := newNativeBridge(a, true, nativeServices{uploads: m})
+		t.Cleanup(b.Close)
+		// A second raid with two players of one name.
+		grown := append(bytes.Clone(short), bytes.ReplaceAll(withDuplicateName(t, short), []byte("12/9/2026"), []byte("12/10/2026"))...)
+		if only { // the second player appears after the queued night's boss
+			leave := bytes.LastIndexByte(short[:len(short)-1], '\n') + 1
+			end := bytes.LastIndexByte(short[:leave-1], '\n') + 1
+			at := bytes.Index(short[end:leave], []byte("  "))
+			grown = nil
+			for _, l := range bytes.SplitAfter(short, []byte("\n")) {
+				if bytes.Contains(l, []byte("SWING_DAMAGE_LANDED")) {
+					l = bytes.ReplaceAll(l[bytes.Index(l, []byte("  ")):], []byte("Player-999-FA001ABC"), []byte("Player-999-FA009ABC"))
+					grown = append(append(append(bytes.Clone(short[:leave]), short[end:end+at]...), l...), short[leave:]...)
+				}
+			}
+			short = short[:leave]
+			if err := os.WriteFile(path, short, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		raidCallHTML(t, b, "raidOpen", path)
+		raidAutoQueued(t, stateDir)
+		if err := os.WriteFile(path, grown, 0600); err != nil {
+			t.Fatal(err)
+		}
+		raidAutoQuiet(t, path)
+		m.Start()
+		raidAutoWait(t, func() bool {
+			s := m.Status()
+			return !s.Busy && (s.Pending == 0 || strings.Contains(s.Message, "stopped"))
+		})
+		m.Close()
+		s := m.Status()
+		f.mu.Lock()
+		sent := len(f.nights)
+		f.mu.Unlock()
+		if only {
+			if want := fmt.Sprintf(refused, "9 Dec 2026"); s.Pending != 1 || !strings.Contains(s.Message, want) || sent != 0 {
+				t.Errorf("the only night: %d sent, %+v", sent, s)
+			}
+		} else if want := "WoWCombatLog-synthetic.txt was scored again before its upload. " + fmt.Sprintf(refused, "10 Dec 2026"); s.PackMessage != want || s.Pending != 0 || sent != 1 {
+			t.Errorf("one night of two: %d sent, %+v", sent, s)
+		}
 	}
 }
 

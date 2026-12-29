@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/wclog"
 )
@@ -71,10 +72,25 @@ func (b *nativeBridge) rescoreGrownLog(ctx context.Context, old upload.RawInput)
 		}
 	}
 	in, notices := b.savedRaidInput(pages, old.Path, raw, save)
+	notices = append(notices, raidRefusedNights(pages)...)
 	if len(in.Nights) == 0 {
 		return none, nil, raidNothingLeft(notices)
 	}
 	return in, notices, nil
+}
+
+// raidRefusedNights is a notice for each raid night with a boss whose night file
+// was refused. The page of a log opened by hand shows the reason itself; nobody
+// sees the page of an automatic score.
+func raidRefusedNights(pages []raidPageModel) []string {
+	var notices []string
+	for _, p := range pages {
+		if p.RefusedBossNight && p.Kind() == model.RunRaid {
+			reason := strings.TrimPrefix(p.NightFileError, "Night file not saved: ")
+			notices = append(notices, "Night "+p.Date+" not queued: its night file was refused ("+reason+")")
+		}
+	}
+	return notices
 }
 
 // raidNothingLeft says why no night of a log can be uploaded.

@@ -98,14 +98,15 @@ again (`SetRescorer`, the same admission, save and rules as opening it) and the
 new score replaces the job by the queue's supersession rules. A night the site
 already accepted from the shorter log is not sent again, unless the user scores
 the same log while that job is queued: the nights of that score are sent, each
-before its pack. Skip notices of the automatic score go to the notice line under
-the upload status, with the log's file name: they stay for seven days, across
-restarts, or until that log is scored again. Opening the same log by hand while
-its raw upload is still pending does not clear them. If
-scoring fails, the job is paused with the reason and a recovery delay. Another
-log at that path, or a shorter one, is a changed source as above. The scorer
-checks this once more on the bytes it scored, and that they hold no rebuilt log,
-before it saves or queues anything.
+before its pack. Skip notices of the automatic score, also for a boss night whose
+night file was refused, go to the notice line under the upload status, with the
+log's file name: they stay for seven days, across restarts, or until that log is
+scored again. Opening the same log by hand while its raw upload is still pending
+does not clear them. If scoring fails, or leaves no night to upload, the job is
+paused with the reason and a recovery delay. Another log at that path, or a
+shorter one, is a changed source as above. The scorer checks this once more on
+the bytes it scored, and that they hold no rebuilt log, before it saves or queues
+anything.
 
 ## Raw transfer and recovery
 
@@ -396,7 +397,11 @@ format-2 writer callers and the registered extras are unchanged.
 - Night checkpoints retain the **last accepted bytes per night identity**, not
   every historical revision. A night carried over from a shorter log is the
   exception: its checkpoint holds the new score's bytes, which the site does not
-  have, and `nightsCarried` names it until the user scores it again.
+  have, and `nightsCarried` names it until the user scores it again. Version
+  2.1.0 drops `nightsCarried` when it saves the queue: after a step back to it, a
+  score by the user that joins such a job with the same night file doesn't send
+  the night, also after updating again, and its pack is refused. Opening the log
+  again once that job has left the queue sends both.
   A new scored snapshot immediately supersedes its old
   pack retry and deadline; its night is sent first and its new pack follows. Late
   results from an old pack cannot reinstate backoff on the replacement.
