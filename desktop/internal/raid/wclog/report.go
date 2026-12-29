@@ -67,6 +67,7 @@ type Fight struct {
 	FriendlyPlayers []int64   `json:"friendlyPlayers"`
 	EnemyPlayers    []int64   `json:"enemyPlayers"`
 	FriendlyNPCs    []unitRef `json:"friendlyNPCs"`
+	EnemyNPCs       []unitRef `json:"enemyNPCs"`
 	EnemyPets       []unitRef `json:"enemyPets"`
 }
 

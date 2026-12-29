@@ -335,7 +335,7 @@ func pause(ctx context.Context, d time.Duration) error {
 	}
 }
 func terminalRawFailure(err error) bool {
-	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || errors.Is(err, errFinishExhausted) || errors.Is(err, ErrPrepVanished) {
+	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || errors.Is(err, errRescore) || errors.Is(err, errFinishExhausted) || errors.Is(err, ErrPrepVanished) {
 		return true
 	}
 	var r *Refusal
