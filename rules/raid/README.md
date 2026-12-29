@@ -100,6 +100,23 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### The unit with the encounter's name is the boss (scoring 1.14.1)
+
+On an encounter without `boss_units` the boss was the damaged creature with the
+most max health, and one hit was enough to be a candidate. On Sonya Darkhallow
+(3490) a Spirit of Vengeance has more health than she has: one stray hit on a
+Spirit made it the boss, and all damage to her was gone.
+
+- Of the creatures players damaged, one with the encounter's own name is the
+  boss, if the log shows its max health. If there is none, or if two have that
+  name, the most max health decides as before.
+- The rest stays: `boss_units` come first, and a listed add, a `melee_units`
+  unit, a friendly unit or a pet is never picked.
+- Both names come from the same log. If they differ in a client's language, max
+  health decides as before.
+
+No price, weight, role rule or mechanic changes.
+
 ### Tanks, adds that have to die and spirit priests (scoring 1.14.0)
 
 Who is a tank on a raid boss pull:
@@ -930,8 +947,10 @@ The same release adds three corrections found replaying a raid night.
   effective healing with damage done using the configured strictness. No swing
   evidence is not a tank share of 100%.
 - `BossUnitSelection string` = `highest_max_health_damaged_creature`:
-  maximum observed health among creatures players damaged, not the encounter
-  name. `c.Encounter(encounterID)` returns `(EncounterRule, bool)` from enabled
+  among creatures players damaged, the one with the encounter's own name
+  (scoring 1.14.1), otherwise the one with the highest maximum observed health.
+  Both names come from the same log, never from our rules.
+  `c.Encounter(encounterID)` returns `(EncounterRule, bool)` from enabled
   rules only. A nonempty `EncounterRule.BossUnits []CreatureSelector` replaces
   the heuristic; selectors have `ID int64`, `Name, Source string`. ID denotes a
   creature type, never a per-pull GUID. A selector requires `id > 0`;
