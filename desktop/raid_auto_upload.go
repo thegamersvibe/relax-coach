@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -22,6 +23,17 @@ func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.Fil
 	if s := m.Status(); !s.Linked || !s.Enabled {
 		return nil, nil
 	}
+	in, notices := b.savedRaidInput(pages, source.Name(), source, save)
+	if len(in.Nights) == 0 {
+		return notices, nil
+	}
+	return notices, b.queueRaidUpload(in)
+}
+
+// savedRaidInput is the upload of the successfully published raid files in
+// pages, scored from raw at path, with a notice for each night left out. It has
+// no Nights when there is nothing to upload.
+func (b *nativeBridge) savedRaidInput(pages []raidPageModel, path string, raw io.ReadSeeker, save []byte) (upload.RawInput, []string) {
 	var saved []raidPageModel
 	var candidates []raidUploadCandidate
 	for _, p := range pages {
@@ -45,14 +57,13 @@ func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.Fil
 	// The site binds one logger and night list to the whole file's raw hash.
 	// Separate inputs for other characters would collide with that same upload.
 	_, keep, notices := raidUploadGroup(candidates)
-	in := upload.RawInput{Path: source.Name()}
+	in := upload.RawInput{Path: path}
 	for _, i := range keep {
 		p := saved[i]
 		in.Nights = append(in.Nights, upload.NightFile{Name: filepath.Base(p.SavedNight), Bytes: p.NightFile.Bytes, Packs: p.BrowsePacks, PackError: p.BrowseError})
 	}
-	if len(in.Nights) == 0 {
-		return notices, nil
+	if len(in.Nights) != 0 {
+		in.PrepExcerpt = b.raidPrepExcerpt(in, raw, save)
 	}
-	in.PrepExcerpt = b.raidPrepExcerpt(in, source, save)
-	return notices, b.queueRaidUpload(in)
+	return in, notices
 }

@@ -33,7 +33,9 @@ type Status struct {
 	// a build with the switch on; empty in the default build.
 	UploadOnlyNote string
 	Role, Message  string
-	PackMessage    string
+	// PackMessage: nights an automatic new score left out, then the browse
+	// pack or removal notice.
+	PackMessage string
 	// RemovedLog is the combat log of the upload-only job whose removal
 	// PackMessage reports (UploadOnlyRemoved or UploadOnlySiteOffRemoved):
 	// the log stays on disk, and Settings and the Raids page offer to score it
@@ -46,6 +48,7 @@ type Status struct {
 type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
 	NightsAccepted   map[string]string `json:"nightsAccepted,omitempty"`
+	NightsCarried    []string          `json:"nightsCarried,omitempty"` // ids in NightsAccepted whose bytes here the site does not have (carriedNight)
 	PacksDone        []string          `json:"packsDone,omitempty"`
 	PackFormat       int               `json:"packFormat,omitempty"` // legacy job-wide selection
 	PackFormats      map[string]int    `json:"packFormats,omitempty"`
@@ -75,6 +78,7 @@ type uploadState struct {
 	PackFormatOneUntil map[string]time.Time `json:"packFormatOneUntil,omitempty"`
 	PackNotice         string               `json:"packNotice,omitempty"`
 	Enabled            *bool                `json:"enabled,omitempty"`
+	LeftOut            []leftOutLog         `json:"leftOut,omitempty"`
 	NoticeSeen         bool                 `json:"noticeSeen"`
 	Jobs               []queued             `json:"jobs"`
 	Abandon            []string             `json:"abandon,omitempty"`
@@ -97,6 +101,7 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
+	rescorer        func(context.Context, RawInput) (RawInput, []string, error)
 	serverScoring   bool                          // build switch (ServerScoringLive or a test override)
 	site            siteSwitch                    // the site's switch as this session's latest /me answered it
 	removed         removedLog                    // the removed upload-only job's log, this session only
@@ -340,7 +345,7 @@ func (m *Manager) Status() Status {
 	s := m.status
 	v := statusView{linked: m.transport.Linked()}
 	s.Message = m.lineLocked(v)
-	s.PackMessage = m.state.PackNotice
+	s.PackMessage = m.packMessageLocked()
 	s.RemovedLog = m.removedLocked()
 	s.Linked = v.linked
 	s.Enabled = m.enabledLocked()
@@ -428,7 +433,12 @@ func (m *Manager) wakeLocked() {
 	default:
 	}
 }
-func (m *Manager) Enqueue(in RawInput) error {
+func (m *Manager) Enqueue(in RawInput) error { return m.enqueue(in, nil, nil) }
+
+// enqueue is Enqueue; a non-nil grown is the job that in, a fresh score of its
+// longer log, replaces, and leftOut its notices for nights not in it. If that
+// job is no longer as it was, nothing changes.
+func (m *Manager) enqueue(in RawInput, grown *queued, leftOut []string) error {
 	if _, _, _, err := inputMetadata(in); err != nil {
 		return err
 	}
@@ -464,6 +474,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if !m.enabledLocked() {
 		return errors.New("Uploads are off in Settings.")
 	}
+	if grown != nil && !m.unchangedLocked(grown) {
+		return context.Canceled
+	}
 	defer m.cleanPacksLocked()
 	officer := m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin")
 	if m.status.Role != "" && !officer || m.status.Role == "" && m.packBuilder != nil {
@@ -481,11 +494,23 @@ func (m *Manager) Enqueue(in RawInput) error {
 			}
 		}
 	}
+	next := queued{}
+	if grown != nil {
+		next.NightsAccepted, next.NightsDone = grown.NightsAccepted, grown.NightsDone
+	}
+	for i := range copyInput.Nights {
+		if n := &copyInput.Nights[i]; carriedNight(grown, *n) {
+			// A pack is bound to its night's bytes, which stay here.
+			n.PackRefs, n.PackError, n.PackPending = nil, "", false
+			acceptNight(&next, *n)
+			next.NightsCarried = append(next.NightsCarried, nightIdentity(*n))
+		}
+	}
 	data, _ = json.Marshal(copyInput)
 	h := sha256.Sum256(data)
 	id := hex.EncodeToString(h[:])
 	for _, j := range m.state.Jobs {
-		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
+		if j.ID == id && !j.Stopped && len(j.NightsCarried) == 0 && reflect.DeepEqual(j.Input, copyInput) {
 			// Asking again tries again: a job a non-retryable failure left
 			// has no timer. An ordinary wake: cooldowns still hold.
 			m.wakeLocked()
@@ -496,7 +521,8 @@ func (m *Manager) Enqueue(in RawInput) error {
 	// changes; the original manifest inputs remain frozen across restart.
 	for i, j := range m.state.Jobs {
 		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) && (j.Input.Found == nil) == (copyInput.Found == nil) {
-			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
+			scored := copyInput.Nights
+			copyInput.Nights = mergeNights(j.Input.Nights, scored)
 			// The queued manifest is frozen: a later capture never adds,
 			// replaces or drops its prep.
 			copyInput.Prep = j.Input.Prep
@@ -506,6 +532,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 			s := m.state
 			s.Jobs = append([]queued(nil), s.Jobs...)
 			resetChangedPacks(&s.Jobs[i], copyInput)
+			sendCarried(&s.Jobs[i], scored)
 			s.Jobs[i].Input = copyInput
 			if err := m.saveLocked(s); err != nil {
 				return err
@@ -557,7 +584,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 			i++
 		}
 	}
-	s.Jobs = append(s.Jobs, queued{ID: id, Input: copyInput})
+	next.ID, next.Input = id, copyInput
+	s.Jobs = append(s.Jobs, next)
+	s.LeftOut = m.leftOutLocked(copyInput.Path, leftOut)
 	if err = m.saveLocked(s); err != nil {
 		return err
 	}
@@ -842,6 +871,10 @@ func (m *Manager) loop() {
 				err, errGen = packErr, packGen
 			}
 		}
+		// The log is quiet but no longer the scored size: score it again.
+		if job != nil && errors.Is(err, errSourceChanged) {
+			err = m.rescore(ctx, job)
+		}
 		cancel()
 		m.mu.Lock()
 		m.active = nil
@@ -962,7 +995,7 @@ func (m *Manager) loop() {
 				for _, current := range m.state.Jobs {
 					if current.ID != job.ID {
 						s.Jobs = append(s.Jobs, current)
-					} else if !reflect.DeepEqual(current.Input, job.Input) {
+					} else if !sameScore(current, *job) {
 						// A new score arrived during this transfer; finish its night files next.
 						current.RawDone = true
 						s.Jobs = append(s.Jobs, current)
@@ -1046,7 +1079,7 @@ func (m *Manager) loop() {
 				m.mu.Unlock()
 				continue
 			}
-			if job != nil && (errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || rawErr != nil) {
+			if job != nil && (errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || errors.Is(err, errRescore) || rawErr != nil) {
 				if m.failedJobLocked(*job, err, failure) {
 					timer.Stop()
 					m.wakeLocked()

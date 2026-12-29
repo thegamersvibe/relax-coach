@@ -61,6 +61,11 @@ func raidUploadGroup(candidates []raidUploadCandidate) (string, []int, []string)
 // choice and notices, no night file and no pack. Found is nil when no raid
 // night would be queued.
 func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, error) {
+	return b.uploadOnlyInputWithin(b.ctx, path)
+}
+
+// uploadOnlyInputWithin is uploadOnlyInput, read only while ctx lasts.
+func (b *nativeBridge) uploadOnlyInputWithin(ctx context.Context, path string) (upload.RawInput, []string, error) {
 	if b.raidRulesErr != nil {
 		return upload.RawInput{}, nil, errors.New("Raid configuration: " + b.raidRulesErr.Error())
 	}
@@ -71,7 +76,7 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 	defer file.Close()
 	// The scoring read's limits (log size, one fight's bytes), so the find
 	// pass refuses what scoring refuses, with the same message.
-	refs, err := pipeline.NightIDs(file, b.raidRules, raidPipelineOptions())
+	refs, err := pipeline.NightIDs(raidPackReader{ctx, file}, b.raidRules, raidPipelineOptions())
 	if err != nil {
 		return upload.RawInput{}, nil, err
 	}
