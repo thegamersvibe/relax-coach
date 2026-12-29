@@ -34,8 +34,10 @@ def journal_reference(h, graph, entities, name):
                 continue
             if not row['races'] and j.faction in ('Alliance', 'Horde') and j.faction != h.snapshot['faction']:
                 continue
-            if not row['classes'] and j.classOnly and j.classOnly.upper() != h.snapshot['class']:
-                continue
+            if not row['classes'] and j.classOnly:
+                only = [j.classOnly] if isinstance(j.classOnly, str) else array(j.classOnly)
+                if h.snapshot['class'] not in [c.upper() for c in only]:
+                    continue
         elif q not in graph.p.log or name not in classify(row, graph.db, entities)['dungeons']:
             continue
         state = graph.state(q, level=60)

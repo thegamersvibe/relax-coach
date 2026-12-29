@@ -130,6 +130,64 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(h.r.Data.Journal(A).requiredItems[1][2], 'Copper kit')
 
 
+class ClassListTests(unittest.TestCase):
+    """classOnly is one class or a list of classes; anything else rejects the page."""
+    LIST = ['WARRIOR', 'PALADIN']
+
+    def harness(self, only, supplement=False, player='WARRIOR'):
+        rows = {B: q('Tin errand')}
+        if not supplement: rows[A] = q('Copper errand')
+        return Harness(rows, [dict(id=A, name='Copper errand', classOnly=only), dict(id=B, name='Tin errand')],
+                       **{'class': player})
+
+    def test_list_keeps_the_page_and_limits_the_route(self):
+        for supplement in (False, True):
+            for only in (self.LIST, ['Warrior', 'Paladin'], 'WARRIOR', 'Warrior'):
+                for player in ('WARRIOR', 'PALADIN', 'MAGE'):
+                    with self.subTest(supplement=supplement, only=only, player=player):
+                        h = self.harness(only, supplement, player)
+                        self.assertEqual(plain(h.r.Data.FDJ().invalidPages), {})
+                        route = h.route()
+                        self.assertTrue(route.journal)
+                        fits = player == 'WARRIOR' or (player == 'PALADIN' and isinstance(only, list))
+                        self.assertEqual(array(route.plan), [A, B] if fits else [B])
+                        if supplement:  # known only from the journal: the plain quest state has the limit too
+                            state = plain(h.r.Engine.State(A, h.r.Player.Snapshot()))
+                            self.assertEqual(state[0] if isinstance(state, list) else state,
+                                             'available' if fits else 'class')
+
+    def test_list_in_one_wing_keeps_the_merged_dungeon(self):
+        h = Harness()
+        d = next(v for v in array(h.r.Data.FOREVER_DUNGEONS) if v.name == 'Dire Maul')
+        pages = {}
+        for i, alias in enumerate(array(d.aliases)):
+            entry = dict(id=A + i, name='Metal errand %d' % i)
+            if i == 2: entry['classOnly'] = self.LIST
+            pages[alias] = dict(quests=[entry])
+        h.g.ForeverDungeonJournal_NS = to_lua(h.lua, dict(DB=pages))
+        h.r.Data.Reset()
+        self.assertIsNotNone(h.r.Data.JournalDungeon(d.name))
+        self.assertEqual({v.id for v in array(h.r.Data.JournalDungeon(d.name))}, {A, A + 1, A + 2})
+
+    def test_other_shapes_still_reject_the_page(self):
+        for bad in ('7', 'true', '{7}', '{"WARRIOR",7}', '{"WARRIOR",{"PALADIN"}}', '{{"WARRIOR"}}',
+                    '{WARRIOR=true}', '{WARRIOR="WARRIOR"}', '{"WARRIOR",[3]="PALADIN"}', '{[1.5]="WARRIOR",[2]="PALADIN"}',
+                    '{"WARRIOR",function() end}'):
+            with self.subTest(bad=bad):
+                h = self.harness('WARRIOR')
+                h.lua.execute('ForeverDungeonJournal_NS.DB[TEST_DUNGEON].quests[1].classOnly=' + bad)
+                h.r.Data.Reset()
+                self.assertEqual(plain(h.r.Data.FDJ().invalidPages), {h.name: True})
+                self.assertIsNone(h.r.Data.JournalDungeon(h.name))
+                self.assertIsNone(h.route().journal)
+
+    def test_list_is_a_copy(self):
+        h = self.harness(self.LIST)
+        self.assertIsNotNone(h.r.Data.Journal(A))
+        h.lua.execute('ForeverDungeonJournal_NS.DB[TEST_DUNGEON].quests[1].classOnly[1]="MAGE"')
+        self.assertEqual(array(h.r.Data.Journal(A).classOnly), self.LIST)
+
+
 def golden_routes():
     rows = {
         A: q('Copper errand', questLevel=20, startedBy={1: [OUT_NPC]}, finishedBy={1: [OUT_NPC]}, nextQuestInChain=B),
