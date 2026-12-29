@@ -309,7 +309,7 @@ check(not FC.UI.frame.IsShown(FC.UI.frame), '/coach closes the window')
 G.SlashCmdList.FOREVERCOACH('help')
 check(G.CHAT[len(G.CHAT)].startswith('|cff4fc3f7Relax Coach|r: '), 'chat prefix is Relax Coach')
 check(G.SLASH_FOREVERCOACH1 == '/coach' and '/coach macros' in G.CHAT[len(G.CHAT)], 'slash commands remain /coach')
-check(FC.VERSION == '2.0.0' and G.ForeverCoachDB.addonVersion == '2.0.0', 'addon and saved version are 2.0.0')
+check(FC.VERSION == '2.1.0' and G.ForeverCoachDB.addonVersion == '2.1.0', 'addon and saved version are 2.1.0')
 check(FC.SCHEMA == 1 and G.ForeverCoachDB.schema == 1 and G.RelaxCoachDB is None and G.RelaxCoach is None,
       'SavedVariables, global and schema remain compatible')
 L.execute('''
