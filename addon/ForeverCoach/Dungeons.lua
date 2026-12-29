@@ -10,6 +10,16 @@ local function range(s)
     return tonumber(lo), tonumber(hi)
 end
 
+-- classOnly is one class or a list of classes. Returns whether it fits, and the classes as one text for the app.
+local function forClass(only, cls)
+    if type(only) ~= "table" then return not only or only == cls, only end
+    local fits, names = false, {}
+    for _, c in ipairs(only) do
+        if type(c) == "string" then names[#names + 1] = c; fits = fits or c == cls end
+    end
+    return fits, table.concat(names, ", ")
+end
+
 function D:Plan(snap)
     local fdj = _G.ForeverDungeonJournal_NS
     if type(fdj) ~= "table" or type(fdj.DB) ~= "table" then return { status = "missing", list = {} } end
@@ -25,7 +35,8 @@ function D:Plan(snap)
             for _, q in ipairs(type(d.quests) == "table" and d.quests or {}) do
                 if type(q) == "table" and type(q.name) == "string" then
                     local qf = q.faction or "Both"
-                    local okQ = (qf == "Both" or qf == fac) and (not q.classOnly or q.classOnly == cls)
+                    local okClass, classOnly = forClass(q.classOnly, cls)
+                    local okQ = (qf == "Both" or qf == fac) and okClass
                     local req = tonumber(q.requires) or 0
                     if okQ and req <= lvl + 2 then
                         local done = FC:QuestDone(q.id)
@@ -33,7 +44,7 @@ function D:Plan(snap)
                             local on = FC:OnQuest(q.id)
                             if on then inLog = inLog + 1 end
                             quests[#quests + 1] = { name = q.name, pickup = q.pickup, requires = req, inLog = on or nil,
-                                classOnly = q.classOnly, tooLow = req > lvl or nil }
+                                classOnly = classOnly, tooLow = req > lvl or nil }
                         end
                     end
                 end

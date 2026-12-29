@@ -85,18 +85,29 @@ local function journalSnapshot(source)
         return out
     end
     local fields={id="number",name="string",level="scalar",requires="number",faction="string",
-        classOnly="string",pickup="string",turnin="string",startsInDungeon="boolean",
+        classOnly="texts",pickup="string",turnin="string",startsInDungeon="boolean",
         startItem="table",startObject="table",hideFromMainList="boolean",requiredItem="table",
         requiredItems="table",profession="string",attunement="string",repeatable="boolean",
         unavailable="boolean",unavailableRaces="table",map="table",choice="scalar",itemStep="boolean",
         mapID="number",x="number",y="number",targetName="string",label="string"}
+    -- One text or a gapless list of texts (a quest for several classes).
+    local function texts(x)
+        if type(x)~="table" then return type(x)=="string" end
+        local count,last=0,0
+        for k,v in pairs(x) do
+            budget=budget-1; assert(budget>=0, "journal budget")
+            if type(k)~="number" or k<1 or k%1~=0 or type(v)~="string" then return false end
+            count=count+1; last=math.max(last,k)
+        end
+        return count==last
+    end
     local function record(v)
         assert(type(v)=="table", "journal record")
         local out={}
         for k,t in pairs(fields) do
             local x=v[k]
             if x~=nil then
-                assert(type(x)==t or (t=="scalar" and scalar(x)~=nil), "journal field")
+                assert(type(x)==t or (t=="scalar" and scalar(x)~=nil) or (t=="texts" and texts(x)), "journal field")
                 out[k]=value(x,0)
             end
         end
@@ -254,7 +265,7 @@ local function loadSupplements()
                     if type(v)=="table" and type(v.id)=="number" and type(v.name)=="string" then
                         records[v.id]={name=v.name,level=scalar(v.level),requires=scalar(v.requires),
                             faction=scalar(v.faction),pickup=scalar(v.pickup),turnin=scalar(v.turnin),
-                            dungeon=dn,classOnly=scalar(v.classOnly),source="FDJ"}
+                            dungeon=dn,classOnly=v.classOnly,source="FDJ"}
                     end
                     tick()
                 end

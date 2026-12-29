@@ -31,6 +31,12 @@ local function requiredLevel(r,g)
     local j=g.tailored and D.Journal(r.id)
     return math.max(r.reqLevel,j and j.requires or 0)
 end
+-- only: the journal's classOnly, one class or a list of classes.
+local function forClass(only,class)
+    if type(only)~="table" then return only:upper()==class end
+    for _,v in ipairs(only) do if v:upper()==class then return true end end
+    return false
+end
 local function static(r,p,tailored)
     if D.Blacklisted(r.id) then return "blacklisted" end
     local j=tailored and D.Journal(r.id)
@@ -38,14 +44,14 @@ local function static(r,p,tailored)
     if r.races~=0 and not member(r.races,p.raceMask) and not (conflict and faction~=p.faction) then return "race" end
     if j then
         if r.races==0 and (j.faction=="Alliance" or j.faction=="Horde") and j.faction~=p.faction then return "race" end
-        if r.classes==0 and j.classOnly and p.class and j.classOnly:upper()~=p.class then return "class" end
+        if r.classes==0 and j.classOnly and p.class and not forClass(j.classOnly,p.class) then return "class" end
         if j.unavailableRaces and (j.unavailableRaces[p.race] or j.unavailableRaces[p.raceID]) then return "race" end
         if j.unavailable then return "unavailable" end
     end
     if r.classes~=0 and not member(r.classes,p.classMask) then return "class" end
     -- Without QuestieDB, FDJ's explicit faction/class metadata still applies.
     if (r.faction=="Alliance" or r.faction=="Horde") and r.faction~=p.faction then return "race" end
-    if r.classOnly and p.class and string.upper(r.classOnly)~=p.class then return "class" end
+    if r.classOnly and p.class and not forClass(r.classOnly,p.class) then return "class" end
     if member(r.special,1) then return "repeatable" end
     if holidays[r.zone] then return "holiday" end
 end
