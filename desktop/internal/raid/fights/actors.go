@@ -443,13 +443,16 @@ func selectBossUnits(f *model.Fight, p Params) {
 	if p.ListedAdds != nil {
 		adds = listedUnits(f, p.ListedAdds(f.EncounterID))
 	}
-	best := ""
+	best, bestNamed := "", false
 	for id, a := range selectorActors(f.Events) {
 		if !candidates[id] || slices.Contains(adds, id) || slices.Contains(f.MeleeUnits, id) || !encounterUnit(f, a, false) {
 			continue
 		}
-		if hp[id] > 0 && (best == "" || hp[id] > hp[best] || hp[id] == hp[best] && id < best) {
-			best = id
+		// The unit with the encounter's own name is the boss, even next to one
+		// with more health (scoring 1.14.1).
+		named := f.Name != "" && a.Name == f.Name
+		if hp[id] > 0 && (best == "" || named && !bestNamed || named == bestNamed && (hp[id] > hp[best] || hp[id] == hp[best] && id < best)) {
+			best, bestNamed = id, named
 		}
 	}
 	if best != "" {

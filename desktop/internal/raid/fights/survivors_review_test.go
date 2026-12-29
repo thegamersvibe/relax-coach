@@ -98,6 +98,7 @@ func TestEqualRankOwnerFirstWins(t *testing.T) {
 func TestBossCandidateNeedsPlayerDamage(t *testing.T) {
 	decoy := modeltest.Creature("Invented unengaged giant", 90)
 	es := boss(7, 1000)
+	es[0].Enc.Name = "Invented council" // no unit has the encounter's name: health decides
 	es[3].InfoUnit = giant.ID
 	es[3].HPMax = model.Some(100)
 	e := modeltest.At(1010).Src(giant).Dst(decoy).Damage(1, -1).Build()

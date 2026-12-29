@@ -42,6 +42,7 @@ func TestBossUnitsRolesAndEffectiveTotals(t *testing.T) {
 	decoy := modeltest.Creature("Invented Target", 83)
 	decoy.Flags = 0x10000
 	es := boss(7, 1000)
+	es[0].Enc.Name = "Invented council" // no unit has the encounter's name: health decides
 	es = es[:4]
 	es = append(es, modeltest.At(1004).Src(alia).Dst(decoy).Damage(9, -1).Build(), model.Event{TimeMs: 1005, InfoUnit: decoy.ID, HP: model.Some(10), HPMax: model.Some(200)}, model.Event{TimeMs: 1006, InfoUnit: giant.ID, HP: model.Some(800), HPMax: model.Some(900)})
 	for i := 0; i < 10; i++ {
