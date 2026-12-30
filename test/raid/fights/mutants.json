@@ -2265,6 +2265,18 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
+    "old": "f.Name != \"\" && a.Name == f.Name",
+    "new": "a.Name == f.Name",
+    "killed_by": "TestCompactEvidenceKeepsTheBossName"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "\tfor _, a := range units {\n\t\tout = append(out, model.Event{Src: a})\n\t}\n\tfor _, e := range pairs {\n\t\tout = append(out, e)\n\t}\n",
+    "new": "\tfor _, e := range pairs {\n\t\tout = append(out, e)\n\t}\n\tfor _, a := range units {\n\t\tout = append(out, model.Event{Src: a})\n\t}\n",
+    "killed_by": "TestCompactEvidenceKeepsTheBossName"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
     "old": "named && !bestNamed || ",
     "new": "",
     "killed_by": "TestNamesakeIsTheBoss"

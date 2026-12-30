@@ -346,11 +346,13 @@ func bossEvidence(f model.Fight) []model.Event {
 		}
 	}
 	var out []model.Event
-	for _, e := range pairs {
-		out = append(out, e)
-	}
+	// The units go first: of equal sightings the first keeps its name, and the
+	// name decides the boss. The pairs come in map order.
 	for _, a := range units {
 		out = append(out, model.Event{Src: a})
+	}
+	for _, e := range pairs {
+		out = append(out, e)
 	}
 	for id, h := range hp {
 		out = append(out, model.Event{InfoUnit: id, HPMax: model.Some(h)})
