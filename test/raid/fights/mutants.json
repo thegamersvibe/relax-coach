@@ -2256,5 +2256,23 @@
     "new": "\tfor i := range pulls[:min(1, len(pulls))] {\n\t\tfor _, c := range pulls[i].Combatants {",
     "killed_by": "TestPrepSeedAcrossRuns",
     "rule": "1.13.0: a player of any pull keeps his buff lines"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "named := f.Name != \"\" && a.Name == f.Name",
+    "new": "named := false",
+    "killed_by": "TestNamesakeIsTheBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "named && !bestNamed || ",
+    "new": "",
+    "killed_by": "TestNamesakeIsTheBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "named == bestNamed && (hp[id]",
+    "new": "(hp[id]",
+    "killed_by": "TestNamesakeIsTheBoss"
   }
 ]

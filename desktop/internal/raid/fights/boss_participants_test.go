@@ -9,7 +9,8 @@ import (
 )
 
 func TestOutsiderHitCannotChangeBossUnitsOrRoles(t *testing.T) {
-	start, end := modeltest.Encounter(model.Encounter{ID: 7, Name: giant.Name, InstanceID: model.Some(43), GroupSize: 10, Success: model.Some(1), FightMs: model.Some(10000)}, 1000, 11000)
+	// No unit has the encounter's name: health decides.
+	start, end := modeltest.Encounter(model.Encounter{ID: 7, Name: "Invented council", InstanceID: model.Some(43), GroupSize: 10, Success: model.Some(1), FightMs: model.Some(10000)}, 1000, 11000)
 	hit := modeltest.At(1001).Src(alia).Dst(giant).Damage(100, -1).Build()
 	hit.InfoUnit, hit.HPMax = giant.ID, model.Some(1000)
 	base := []model.Event{start, hit,

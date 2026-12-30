@@ -39,6 +39,7 @@ func TestLateBossSelectionClearsStaleRoles(t *testing.T) {
 	ward.OwnerID = ""
 	larger := modeltest.Creature("Invented larger boss", 90)
 	es := boss(7, 1000)
+	es[0].Enc.Name = "Invented council" // no unit has the encounter's name: health decides
 	es[3].InfoUnit, es[3].HPMax = giant.ID, model.Some(100)
 	largerHit := modeltest.At(1011).Src(ward).Dst(larger).Damage(7, -1).Build()
 	largerHit.InfoUnit, largerHit.HPMax = larger.ID, model.Some(900)
