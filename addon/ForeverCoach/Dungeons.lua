@@ -10,14 +10,20 @@ local function range(s)
     return tonumber(lo), tonumber(hi)
 end
 
--- classOnly is one class or a list of classes. Returns whether it fits, and the classes as one text for the app.
+-- classOnly is one class or a list of classes, in any case. Returns whether it fits, and the classes as one text
+-- for the app. A list with a gap or with anything but text fits nobody: the planner rejects it too.
 local function forClass(only, cls)
-    if type(only) ~= "table" then return not only or only == cls, only end
-    local fits, names = false, {}
-    for _, c in ipairs(only) do
-        if type(c) == "string" then names[#names + 1] = c; fits = fits or c == cls end
+    if not only then return true end
+    if type(only) == "string" then return only:upper() == cls, only end
+    if type(only) ~= "table" then return false end
+    local count, fits = 0, false
+    for _ in pairs(only) do count = count + 1 end
+    for i = 1, count do
+        local c = only[i]
+        if type(c) ~= "string" then return false end
+        fits = fits or c:upper() == cls
     end
-    return fits, table.concat(names, ", ")
+    return fits, table.concat(only, ", ")
 end
 
 function D:Plan(snap)
