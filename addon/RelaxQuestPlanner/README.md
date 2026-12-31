@@ -1,12 +1,19 @@
-# Relax Quest Planner — 0.4.0
+# Relax Quest Planner — 0.4.1
 
 Quest planner for **WoW Forever** (Interface 16001), shipped in the Relax Coach
 bundle from **v1.5.0**. It plans dungeon quest chains and individual quest goals
 without accepting, completing or turning in quests for you.
 
-**Validation status:** version 0.4.0 has passed the offline test suites only.
+**Validation status:** version 0.4.1 has passed the offline test suites only.
 **Not tested in game: alpha, owner's decision.** Please report anything that
 misbehaves in the native Forever client.
+
+## What's new in 0.4.1
+
+- **Journal quests for several classes:** a ForeverDungeonJournal page may name
+  a list of classes for a quest (`classOnly`). The planner rejected such a page
+  and, with it, all three Dire Maul wings. It now reads the list, and the quest
+  goes only to those classes. A broken list still rejects the page.
 
 ## What's new in 0.4.0
 

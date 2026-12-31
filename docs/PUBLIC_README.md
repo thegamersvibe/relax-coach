@@ -2,7 +2,19 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-2.1.0.zip` on [release v2.1.0](https://github.com/thegamersvibe/relax-coach/releases/tag/v2.1.0). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-2.1.1.zip` on [release v2.1.1](https://github.com/thegamersvibe/relax-coach/releases/tag/v2.1.1). A current release need not contain a Coach-only ZIP.
+
+## What's new in v2.1.1
+
+- **Raid scoring is now 1.14.1. One stray hit on an add no longer decides who the boss is.** On Sonya Darkhallow a Spirit of Vengeance has more health than she has. If anyone hit a Spirit even once, the app took the Spirit for the boss, and no damage to Sonya counted as boss damage on that pull. Now the creature with the encounter's own name is the boss. Bandalar had the same trap with the four elders beside him. Fights with a boss list of their own don't change, and neither do weights and penalties.
+- **Nights already saved on this PC keep their score** until the combat log is scored again.
+- **An upload no longer stops for good when the game was still writing the combat log.** Before, it stopped with "Combat log changed. Score it again before uploading.", and Retry didn't help. Now the app waits until the log has been quiet for five minutes, scores it again and sends it. You don't have to do anything. A log that was deleted, shortened or replaced by another one still stops with an error.
+- **A night left out of such an upload is named with the reason,** for example when its night file was refused. The line stands under the upload status for seven days, or until that log is scored again.
+- **Import from Warcraft Logs: a boss the report lists on both sides counts as an enemy.** Before, the app read it as a friend and couldn't pick it as the boss.
+- **Quest planner: Dire Maul routes use the dungeon journal again.** This needs the ForeverDungeonJournal addon. One Dire Maul quest there is for two classes, and the planner dropped all three wings because of it. The journal's quests are back, with the steps before, inside and after the run. Coach reads such quests the same way.
+- **Update from 2.1.0, 2.0.0, 1.9.20, 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **2.1.1**, Relax Quest Planner is **0.4.1**. Restart WoW after updating so the game loads them. Relax Raid (`0.3.6`), Relax Journey (`4.00.04`) and guide content (`4.00.14`) are unchanged.
+- **Not tried in the game yet:** the planner and Coach changes above, and the Coach parts new in 2.1.0. The new upload was tested with made-up logs, not with a live game log or the real site. The boss fix was checked on four of our raid nights, where no score changed, and on a copy of a real Sonya wipe with one hit on a Spirit added. Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v2.1.0
 
