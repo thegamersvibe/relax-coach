@@ -49,6 +49,7 @@ type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
 	NightsAccepted   map[string]string `json:"nightsAccepted,omitempty"`
 	NightsCarried    []string          `json:"nightsCarried,omitempty"` // ids in NightsAccepted whose bytes here the site does not have (carriedNight)
+	PacksOwed        []NightFile       `json:"packsOwed,omitempty"`     // accepted nights of the shorter log whose pack has not arrived (owePacks)
 	PacksDone        []string          `json:"packsDone,omitempty"`
 	PackFormat       int               `json:"packFormat,omitempty"` // legacy job-wide selection
 	PackFormats      map[string]int    `json:"packFormats,omitempty"`
@@ -497,10 +498,12 @@ func (m *Manager) enqueue(in RawInput, grown *queued, leftOut []string) error {
 	next := queued{}
 	if grown != nil {
 		next.NightsAccepted, next.NightsDone = grown.NightsAccepted, grown.NightsDone
+		owePacks(&next, *grown)
 	}
 	for i := range copyInput.Nights {
 		if n := &copyInput.Nights[i]; carriedNight(grown, *n) {
-			// A pack is bound to its night's bytes, which stay here.
+			// A pack is bound to its night's bytes, which stay here. The one of
+			// the accepted bytes goes out from PacksOwed.
 			n.PackRefs, n.PackError, n.PackPending = nil, "", false
 			acceptNight(&next, *n)
 			next.NightsCarried = append(next.NightsCarried, nightIdentity(*n))

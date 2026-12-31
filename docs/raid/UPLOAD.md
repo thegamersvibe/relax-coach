@@ -98,7 +98,10 @@ again (`SetRescorer`, the same admission, save and rules as opening it) and the
 new score replaces the job by the queue's supersession rules. A night the site
 already accepted from the shorter log is not sent again, unless the user scores
 the same log while that job is queued: the nights of that score are sent, each
-before its pack. Skip notices of the automatic score, also for a boss night whose
+before its pack. A saved browse pack that had not arrived for such a night is
+still sent with the new job (`packsOwed`): it belongs to the night the site has,
+not to the new score, so it is never rebuilt, and it is dropped when the user's
+own score replaces that night. Skip notices of the automatic score, also for a boss night whose
 night file was refused, go to the notice line under the upload status, with the
 log's file name: they stay for seven days, across restarts, or until that log is
 scored again. Opening the same log by hand while its raw upload is still pending

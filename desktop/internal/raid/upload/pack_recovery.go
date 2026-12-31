@@ -36,6 +36,12 @@ func resetChangedPacks(j *queued, next RawInput) {
 			}
 		}
 	}
+	for _, n := range j.PacksOwed {
+		keys[nightKey(n)] = true
+		for _, ref := range n.PackRefs {
+			refs[ref.ID] = true
+		}
+	}
 	keep := func(values []string, allowed map[string]bool) []string {
 		var out []string
 		for _, value := range values {

@@ -1,9 +1,11 @@
 package upload
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -124,9 +126,74 @@ func carriedNight(old *queued, n NightFile) bool {
 	return old.NightsAccepted[nightIdentity(n)] != ""
 }
 
+// owePacks gives next, a new score of grown's longer log, the accepted nights of
+// grown whose saved pack has neither arrived nor been given up. The site still
+// has those nights, so their packs still fit. Only what binds a pack to its
+// night is kept of the night's bytes. A pack already tried keeps its format: the
+// site may hold a part of it.
+func owePacks(next *queued, grown queued) {
+	add := func(n NightFile) {
+		key := nightKey(n)
+		done := func(r PackRef) bool { return slices.Contains(grown.PacksDone, r.ID) }
+		if len(n.PackRefs) == 0 || slices.ContainsFunc(n.PackRefs, done) || slices.Contains(grown.PacksFailed, key) {
+			return
+		}
+		var header struct {
+			NightID  string `json:"nightId"`
+			Revision string `json:"contentHash"`
+		}
+		_ = json.Unmarshal(n.Bytes, &header)
+		b, _ := json.Marshal(header)
+		owed := NightFile{Name: n.Name, Bytes: b, PackRefs: n.PackRefs, PackError: n.PackError}
+		next.PacksOwed = append(next.PacksOwed, owed)
+		if format := cmp.Or(grown.PackFormats[key], grown.PackFormat); format != 0 {
+			setPackFormat(next, nightKey(owed), format)
+		}
+		if slices.Contains(grown.PackLegacyProbe, key) {
+			next.PackLegacyProbe = append(next.PackLegacyProbe, nightKey(owed))
+		}
+	}
+	for _, n := range grown.PacksOwed {
+		add(n)
+	}
+	for _, n := range grown.Input.Nights {
+		if nightAccepted(grown, n) {
+			add(n)
+		}
+	}
+}
+
+// owesPack: the queued job still owes the pack of this night. The user's own
+// score can replace the night during the pass.
+func (m *Manager) owesPack(id, key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, j := range m.state.Jobs {
+		if j.ID == id {
+			return slices.ContainsFunc(j.PacksOwed, func(n NightFile) bool { return nightKey(n) == key })
+		}
+	}
+	return false
+}
+
 // sendCarried: the user scored these nights again, so the ones only carried
-// over from the shorter log go out after all, each before its pack.
+// over from the shorter log go out after all, each before its pack. A pack still
+// owed for the night they replace would no longer fit.
 func sendCarried(j *queued, scored []NightFile) {
+	var owed []NightFile
+	for _, o := range j.PacksOwed {
+		if !slices.ContainsFunc(scored, func(n NightFile) bool { return nightIdentity(n) == nightIdentity(o) }) {
+			owed = append(owed, o)
+		}
+	}
+	if len(owed) != len(j.PacksOwed) {
+		j.PacksOwed = owed
+		// The replacing nights do not wait for the old pack's retry.
+		if j.PackFailures != 0 {
+			j.RetryAfter = time.Time{}
+		}
+		j.PackFailures, j.PackRetryStarted = 0, time.Time{}
+	}
 	accepted := maps.Clone(j.NightsAccepted)
 	var carried []string
 	for _, id := range j.NightsCarried {
