@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -184,9 +185,14 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 		return nil
 	}
 	var pending error
-	for _, n := range job.Input.Nights {
+	var waiting []string // the owed packs to try again
+	own := false         // a night's own pack is to be tried again
+	for i, n := range append(slices.Clone(job.PacksOwed), job.Input.Nights...) {
 		key := nightKey(n)
-		if !nightAccepted(*job, n) || containsStringValue(job.PacksFailed, key) {
+		// Owed: the site has this night, but its log grew since, so the pack
+		// goes out as saved and cannot be rebuilt.
+		owed := i < len(job.PacksOwed)
+		if !owed && !nightAccepted(*job, n) || containsStringValue(job.PacksFailed, key) {
 			continue
 		}
 		if n.PackPending {
@@ -209,7 +215,10 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 			}
 			continue
 		}
-		for {
+		// The user's score can replace the night at any moment of the pass.
+		// Then its owed pack is not sent, and no notice speaks of it.
+		replaced := func() bool { return owed && !m.owesPack(job.ID, key) }
+		for !replaced() {
 			format := m.packFormat(job, n)
 			if job.PackFormats[key] == 0 {
 				if err := m.updatePackJob(job, func(j *queued) { setPackFormat(j, key, format) }); err != nil {
@@ -252,6 +261,9 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 					err = errPackInvalid
 				}
 			}
+			if replaced() {
+				break // while its file was read
+			}
 			if err == nil {
 				err = transport.UploadPack(ctx, p)
 			}
@@ -261,7 +273,10 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 			if !m.currentPackJob(job) {
 				return errPackSuperseded
 			}
-			if packContentRefusal(err) && !containsStringValue(job.PackRebuilt, key) {
+			if replaced() {
+				break
+			}
+			if packContentRefusal(err) && !owed && !containsStringValue(job.PackRebuilt, key) {
 				if e := m.updatePackJob(job, func(j *queued) { j.PackRebuilt = append(append([]string(nil), j.PackRebuilt...), key) }); e != nil {
 					return e
 				}
@@ -310,6 +325,9 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 					var r *Refusal
 					_ = errors.As(err, &r)
 					text = "stopped after rebuilding: " + r.Code + ". Score the night again to retry."
+					if owed {
+						text = "stopped: " + r.Code + ". The combat log grew since. Score the night again to retry."
+					}
 				}
 				m.packNotice("Browse pack not uploaded: " + text + " Night and raw uploads are kept.")
 				var refusal *Refusal
@@ -317,6 +335,11 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 				formatRefused := format == 1 && errors.As(err, &unavailable)
 				if packRetry(err) && !legacyRefused && !formatRefused {
 					pending = err
+					if owed {
+						waiting = append(waiting, key)
+					} else {
+						own = true
+					}
 				} else if err = m.updatePackJob(job, func(j *queued) { j.PacksFailed = append(append([]string(nil), j.PacksFailed...), key) }); err != nil {
 					return err
 				}
@@ -325,7 +348,14 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 		}
 	}
 	if pending != nil {
+		// The user's score can replace nights during the pass: an owed pack
+		// that went with its night delays nothing.
+		replaced := false
 		err := m.updatePackJob(job, func(j *queued) {
+			replaced = replaced || !own && !slices.ContainsFunc(j.PacksOwed, func(n NightFile) bool { return slices.Contains(waiting, nightKey(n)) })
+			if replaced {
+				return
+			}
 			if j.PackFailures < 6 {
 				j.PackFailures++
 			}
@@ -338,7 +368,7 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 				j.RetryAfter = deadline
 			}
 		})
-		if err != nil {
+		if err != nil || replaced {
 			return err
 		}
 	}
@@ -350,7 +380,7 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 func (m *Manager) cleanPacksLocked() {
 	live := map[string]bool{}
 	for _, j := range m.state.Jobs {
-		for _, n := range j.Input.Nights {
+		for _, n := range append(slices.Clone(j.PacksOwed), j.Input.Nights...) {
 			for _, r := range n.PackRefs {
 				live[r.ID] = true
 			}
