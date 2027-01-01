@@ -3391,5 +3391,68 @@
     "old": "if p.ID == id {",
     "new": "if len(id) >= len(p.ID) && id[:len(p.ID)] == p.ID {",
     "killed_by": "TestLoadersRefuseGearingStyleIDs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "e.Again.Has(model.InSpirit) && priest(f, e.Dst.ID)",
+    "new": "e.Again.Has(model.InSpirit)",
+    "killed_by": "TestPriestDeathsReadsTheRunsMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "e.Again.Has(model.InSpirit) && priest(f, e.Dst.ID)",
+    "new": "e.Again != 0 && priest(f, e.Dst.ID)",
+    "killed_by": "TestPriestDeathsReadsTheRunsMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && !e.Again.Has(model.Corpse)",
+    "new": "",
+    "killed_by": "TestPriestDeathsReadsTheRunsMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "end = min(end, f.EndMs)",
+    "new": "",
+    "killed_by": "TestOpenHitEndsAtTheEndsStamp",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "if f.EndMs > f.StartMs {",
+    "new": "if true {",
+    "killed_by": "TestOpenHitEndsAtTheEndsStamp",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "max(out[id], f.Events[i].TimeMs)",
+    "new": "f.Events[i].TimeMs+1",
+    "killed_by": "TestOpenKillsReadsEverybodyAsAPriest",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "!e.Again.Has(model.InSpirit) && e.Again.Has(model.NoLife|model.SpiritOnly)",
+    "new": "e.Again.Has(model.NoLife|model.SpiritOnly)",
+    "killed_by": "TestUnproven",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "Has(model.NoLife|model.SpiritOnly)",
+    "new": "Has(model.NoLife)",
+    "killed_by": "TestUnproven",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "return e.Again.Has(model.NoLife)",
+    "new": "return e.Again.Has(model.NoLife|model.SpiritOnly)",
+    "killed_by": "TestUnproven",
+    "rule": "1.14.2: every death counts once"
   }
 ]

@@ -132,6 +132,7 @@ type Builder struct {
 	// The night file needs every fight's deaths and wipes for the whole run.
 	deaths     []model.Death
 	nightWipes []model.Wipe
+	account    death.Account
 	avoid      AvoidTally // EXPLAIN display tally, raid nights only
 }
 
@@ -184,6 +185,7 @@ func (b *Builder) Fight(f model.Fight, runEndMs int64) error {
 	rows := DeathRows(f, ds, c)
 	p.Deaths = append(p.Deaths, rows...)
 	p.Excluded += excluded
+	b.account.Add(f, runEndMs)
 	for _, wipe := range wipes {
 		v := WipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration", fightID: f.ID}
 		if f.DurationMs.Present {
@@ -288,6 +290,9 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			// A boss pulled after a quiet stretch and a clock spike read the
 			// same here: publishing could drop a death or count one twice.
 			p.NightFile, err = result.File{}, errAmbiguousClock
+		}
+		if err == nil && !b.account.Settled(run.LostDeaths) {
+			p.NightFile, err = result.File{}, errDeathsUnsettled
 		}
 		if errors.Is(err, result.ErrNoBossFight) {
 			p.NoBossNight = NoBossNightName(run)
@@ -500,7 +505,15 @@ func (p Page) Kind() model.RunKind { return p.kind }
 
 // errAmbiguousClock refuses a run whose clock cannot be trusted (fights.Run
 // AmbiguousClock).
-var errAmbiguousClock = errors.New("the run's clock is ambiguous (a boss pulled after a quiet stretch reads like a clock spike), so a death could be lost or counted twice")
+var errAmbiguousClock = errors.New("the run's clock is ambiguous (a boss pulled after a quiet stretch reads like a clock spike), so a death could be lost or counted twice. " + refusedNightAdvice)
+
+// errDeathsUnsettled refuses a run whose death lines don't add up
+// (death.Account, fights.Run.LostDeaths).
+var errDeathsUnsettled = errors.New("the log's death lines don't add up, so a death could be lost or counted twice. " + refusedNightAdvice)
+
+// refusedNightAdvice is what an officer can do with such a night: the fault is
+// in this one recording, and another raider's log of the raid has its own.
+const refusedNightAdvice = "Ask another raider who logged this raid to upload their log."
 
 // runListing is the run's instance kind at its largest group (the fights
 // package's run decision): a small group's run of a listed raid reads as

@@ -101,6 +101,7 @@ type Event struct {
 	Kind                       Kind
 	Sub                        Sub `json:"-"` // exact log subevent; zero when unknown; json:"-" as Periodic (criticalBytes unchanged)
 	Stream                     Stream
+	Again                      Again `json:"-"` // deaths and killing hits: what the run remembers of his last death; json:"-" as Periodic, in Event padding
 	Src, Dst                   Actor
 	SpellID                    int64
 	SpellName                  string
@@ -128,6 +129,33 @@ type Event struct {
 	Raw                        []string   // Other, CombatantInfo and Header only
 	Caster                     Actor      // Absorb only: the shield\'s caster (Src is the attacker, Dst the shielded unit)
 }
+
+// Again is what a run remembers of a player when it reads a death line of his
+// (or a killing hit on him): package fights fills it from the lines since his
+// last death in the run, across its pulls. It sits on the event and not in a
+// list of positions, so a reader that sorts the events keeps the right line,
+// and it is exported, so the log browser's store (gob) keeps it.
+// Package cfg reads it (Unproven, PriestDeaths).
+type Again uint8
+
+const (
+	// NoLife: a second death line with no sign of life since the one before.
+	NoLife Again = 1 << iota
+	// SpiritOnly: the same, but he showed signs a priest's spirit shows too
+	// (health, a cast, a buff) while it could still be up. They prove a life
+	// for anyone but a priest.
+	SpiritOnly
+	// InSpirit: nothing proves that he lives again, and a priest's spirit can
+	// have lasted until this line, so for a priest the line only ends it. That
+	// death is counted already, at his line before or at the hit in an earlier
+	// pull.
+	InSpirit
+	// Corpse: a hit at 0 health on a player an earlier pull left dead.
+	Corpse
+)
+
+// Has reports whether any of the marks m is set.
+func (a Again) Has(m Again) bool { return a&m != 0 }
 
 // Encounter is what an ENCOUNTER_START or ENCOUNTER_END line carries.
 type Encounter struct {

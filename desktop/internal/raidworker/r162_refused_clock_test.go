@@ -163,9 +163,9 @@ func TestR162FineClockIsRefused(t *testing.T) {
 }
 
 // Nights whose deaths would come out wrong. In every log one player dies once.
-// The refusal hides the fault only when the fight length reaches past the END:
-// exact is what the same log publishes with an exact length. Those numbers are
-// wrong too, where they are not 1; they stand here so that a change shows.
+// exact is what the log publishes with an exact fight length: the one death, or
+// -1 when its death lines don't add up and the night is refused. fixed is the
+// same log without its fault, and publishes the one death.
 func TestR162WrongDeathsAreRefused(t *testing.T) {
 	c, pl := d16gConfig(t), tenPlayers()
 	hall := genPull{409, 9, 10}
@@ -175,39 +175,50 @@ func TestR162WrongDeathsAreRefused(t *testing.T) {
 		// least is the smallest over that reaches past the run's end. 1 ms less
 		// publishes what an exact length does.
 		least int64
-		log   func(l *clockLog, over int64)
+		log   func(l *clockLog, over int64, fixed bool)
 	}{
-		{"trash death, then an exit stamped back to the END", 0, 1, func(l *clockLog, over int64) {
+		{"trash death, then an exit stamped back to the END", -1, 1, func(l *clockLog, over int64, fixed bool) {
 			l.flasks(100, pl[:1])
 			l.genPull(21000, 700001, hall, pl, 60000+over)
 			l.groupDamage(90000, pl[1], l.boss)
 			l.killed(91000, pl[1])
 			l.died(91001, pl[1])
+			if fixed {
+				l.zone(101000, 0, "Synthetic Outside", 0)
+				return
+			}
 			l.zone(81000, 0, "Synthetic Outside", 0)
 		}},
-		{"death stamped back after a reload", 0, 3003, func(l *clockLog, over int64) {
+		{"death stamped back after a reload", -1, 3003, func(l *clockLog, over int64, fixed bool) {
 			l.zone(1, 409, "Molten Core", 9)
 			l.flasks(100, pl[:1])
 			l.genPull(30000, 700001, hall, pl, 60000+over)
 			l.killed(89000, pl[1])
+			if fixed {
+				l.died(89001, pl[1])
+			}
 			l.sorted()
 			l.header(90002)
-			l.died(89001, pl[1])
+			if !fixed {
+				l.died(89001, pl[1])
+			}
 			l.zone(93000, 409, "Molten Core", 9)
 			l.line(93001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: pl[0].ID, Stats: make([]int64, 24)})...)
 			l.zone(93002, 0, "Synthetic Outside", 0)
 		}},
-		{"one death line on both sides of a START", 2, 1, func(l *clockLog, over int64) {
+		{"one death line on both sides of a START", -1, 1, func(l *clockLog, over int64, fixed bool) {
 			l.zone(1, 409, "Molten Core", 9)
 			l.flasks(100, pl[:1])
 			l.killed(29000, pl[1])
 			l.died(30000, pl[1])
 			l.genPull(30000, 700001, hall, pl, 60000+over)
-			l.died(30000, pl[1])
+			if !fixed {
+				l.died(30000, pl[1])
+			}
 			l.sorted()
 			l.zone(90000, 0, "Synthetic Outside", 0)
 		}},
-		{"priest killed in trash, his death line in the boss pull", 2, 1, func(l *clockLog, over int64) {
+		{"priest killed in trash, his death line in the boss pull", 1, 1, func(l *clockLog, over int64, _ bool) {
 			priest := model.Actor{ID: "Player-999-FB00000B", Name: "SampleRoster11-TestRealm", Flags: 0x514}
 			l.zone(1, 409, "Molten Core", 9)
 			l.flasks(100, pl[:1])
@@ -223,11 +234,21 @@ func TestR162WrongDeathsAreRefused(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/over=%d", x.name, over), func(t *testing.T) {
 				l := newClockLog(t)
 				l.header(0)
-				x.log(l, over)
+				x.log(l, over, false)
 				runs := clockNights(t, l.b.Bytes(), c)
 				if over >= x.least {
 					if len(runs) != 0 {
 						t.Errorf("%d nights, the first with %d deaths; want none", len(runs), nightDeaths(t, runs[0].Night.Bytes))
+					}
+					return
+				}
+				if x.exact < 0 {
+					refusedForDeaths(t, l.b.Bytes(), c, 0)
+					l = newClockLog(t)
+					l.header(0)
+					x.log(l, 0, true)
+					if runs = clockNights(t, l.b.Bytes(), c); len(runs) != 1 || nightDeaths(t, runs[0].Night.Bytes) != 1 {
+						t.Errorf("without the fault: %d nights, want one with 1 death", len(runs))
 					}
 					return
 				}
@@ -239,9 +260,10 @@ func TestR162WrongDeathsAreRefused(t *testing.T) {
 	}
 }
 
-// Another wrong count: START, a second death line of one player and the END are
+// Another wrong count, refused at any fight length: START, a second death line of one player and the END are
 // all stamped 20 s late, in a log whose clock never steps back. The run opens
-// with a combatant line, or with a flask line as a worker's copy can.
+// with a combatant line, or with a flask line as a worker's copy can. With one
+// death line an exact length is published.
 func TestR162DoubledDeathIsRefused(t *testing.T) {
 	flask := newClockLog(t)
 	flask.at = flask.at.AddDate(0, 0, -1) // the fixture's day
@@ -275,8 +297,12 @@ func TestR162DoubledDeathIsRefused(t *testing.T) {
 					if len(runs) != 0 {
 						t.Errorf("%d nights, the first with %d deaths; want none", len(runs), nightDeaths(t, runs[0].Night.Bytes))
 					}
-				} else if len(runs) != 1 || nightDeaths(t, runs[0].Night.Bytes) != 2 {
-					t.Errorf("exact length: %d nights, want one with 2 deaths", len(runs))
+					return
+				}
+				refusedForDeaths(t, raw, d16gConfig(t), 0)
+				runs = clockNights(t, withoutLastDeath(t, raw), d16gConfig(t))
+				if len(runs) != 1 || nightDeaths(t, runs[0].Night.Bytes) != 1 {
+					t.Errorf("one death line: %d nights, want one with 1 death", len(runs))
 				}
 			})
 		}

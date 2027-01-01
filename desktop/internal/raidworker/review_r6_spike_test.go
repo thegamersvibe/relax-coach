@@ -34,19 +34,22 @@ func spikeAfterEndLog(t *testing.T, damage bool, exitMs int64) []byte {
 }
 
 // The worker publishes no death from a clock-spiked burst after the boss's
-// END, wherever the zone exit is stamped: 1 ms or 10,001 ms before the END
+// END: the death after the run's end refuses the night, and the same burst
+// without it is published, wherever the zone exit is stamped: 1 ms or 10,001 ms before the END
 // (the review repro, r6: the burst's death was published), at it, or after
 // it. Trim guard, pack and uploaded draft all agree.
 func TestSpikedBurstAfterEndNeverPublished(t *testing.T) {
 	for _, exitMs := range []int64{50999, 60999, 61000, 61001, 400000} {
 		t.Run(fmt.Sprint("exit=", exitMs), func(t *testing.T) {
 			raw := spikeAfterEndLog(t, true, exitMs)
+			refusedForDeaths(t, raw, rules(t), 0)
+			raw = withoutLastDeath(t, raw)
 			a, _, rr := qRun(t, raw)
 			end, outside := qClock(t, raw)
 			if g := trimmedNightEquivalent(a, rr); g != nil {
 				t.Fatal(g)
 			}
-			f := newFakeSite(t, raw, spikeAfterEndLog(t, false, exitMs))
+			f := newFakeSite(t, raw, withoutLastDeath(t, spikeAfterEndLog(t, false, exitMs)))
 			s, err := Run(context.Background(), pipelineMergeConfig(t, f), io.Discard)
 			starts, _, finishes := f.published()
 			if err != nil || s.Merged != 1 || starts != 1 || finishes != 1 {
@@ -54,8 +57,8 @@ func TestSpikedBurstAfterEndNeverPublished(t *testing.T) {
 			}
 			uploaded := qDeaths(t, unzipForTest(t, f.blobs["/put/draft/read"]))
 			source, pack := qDeaths(t, a.Night.Bytes), packDeaths(t, raw)
-			if end != max(61000, exitMs) || outside != 1 || source != 0 || pack != 0 || uploaded != 0 {
-				t.Fatalf("end=%d outside=%d source=%d pack=%d uploaded=%d want end at the END or the later exit and the burst's death outside", end, outside, source, pack, uploaded)
+			if end != max(61000, exitMs) || outside != 0 || source != 0 || pack != 0 || uploaded != 0 {
+				t.Fatalf("end=%d outside=%d source=%d pack=%d uploaded=%d want end at the END or the later exit and no death", end, outside, source, pack, uploaded)
 			}
 		})
 	}

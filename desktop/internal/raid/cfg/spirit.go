@@ -35,13 +35,22 @@ func killingHit(e model.Event) bool {
 // be the spirit (the log may omit a resurrection): at once after a line in late,
 // which ended the spirit, else after spiritMaxMs. The limit runs to the end of
 // the pull: a line stored after it takes no death away.
+// A line the run marks (model.Again) as the end of a spirit whose death is
+// counted already, in this pull or an earlier one, is in late with -1.
 func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 	late, open = SpiritDeaths(f), map[int]bool{}
-	if !Monotonic(f.Events) {
-		return late, open
-	}
 	if late == nil {
 		late = map[int]int{}
+	}
+	// What the run remembers of him goes before what this pull shows, and
+	// needs no clock: the mark was set in log order.
+	for i, e := range f.Events {
+		if e.IsDeath() && e.Again.Has(model.InSpirit) && priest(f, e.Dst.ID) {
+			late[i] = -1
+		}
+	}
+	if !Monotonic(f.Events) {
+		return late, open
 	}
 	end, corpse := pullEnd(f), Corpses(f.Events)
 	hit := map[string]int{}    // priest -> his killing hit, not closed yet
@@ -76,7 +85,7 @@ func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 			}
 		case killingHit(e):
 			_, body := corpse[i]
-			if _, dead := died[id]; !(body && dead) {
+			if _, dead := died[id]; !(body && dead) && !e.Again.Has(model.Corpse) {
 				hit[id] = i
 			}
 		}
@@ -89,12 +98,66 @@ func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 	return late, open
 }
 
+func priest(f model.Fight, id string) bool {
+	return f.Classes[id] == "PRIEST" || strings.HasPrefix(f.Specs[id], "PRIEST.")
+}
+
+// SpiritMaxMs is the longest a priest's spirit keeps his death line back.
+const SpiritMaxMs = spiritMaxMs
+
+// KillingHit reports a hit that shows its target at 0 health.
+func KillingHit(e model.Event) bool { return killingHit(e) }
+
+// OpenKills gives, per player, the last hit in the pull that is his death with
+// no death line in the pull (PriestDeaths' open). It reads everybody as a
+// priest: package fights asks before the run has settled the classes, and only
+// a priest's line is read with the answer.
+func OpenKills(f model.Fight) map[string]int64 {
+	all := map[string]string{}
+	for _, e := range f.Events {
+		if killingHit(e) {
+			all[e.Dst.ID] = "PRIEST"
+		}
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	f.Classes, f.Specs = all, nil
+	out := map[string]int64{}
+	_, open := PriestDeaths(f)
+	for i := range open {
+		id := f.Events[i].Dst.ID
+		out[id] = max(out[id], f.Events[i].TimeMs)
+	}
+	return out
+}
+
+// Unproven reports a player's second death line in a run with no sign that he
+// was alive in between: nobody can say whether he died once or twice. A
+// priest's own spirit proves nothing, and a line that ends it is no second
+// death.
+func Unproven(f model.Fight, e model.Event) bool {
+	if !e.IsDeath() {
+		return false
+	}
+	if priest(f, e.Dst.ID) {
+		return !e.Again.Has(model.InSpirit) && e.Again.Has(model.NoLife|model.SpiritOnly)
+	}
+	return e.Again.Has(model.NoLife)
+}
+
 // pullEnd is the end of the pull on the clock the score uses. The last line
 // stands in when the fight has none.
 func pullEnd(f model.Fight) int64 {
 	switch {
 	case f.Boss && f.DurationMs.Present:
-		return f.StartMs + max(int64(0), f.DurationMs.V)
+		end := f.StartMs + max(int64(0), f.DurationMs.V)
+		if f.EndMs > f.StartMs {
+			// The END line can carry a length past its own stamp; the spirit
+			// runs out on the log's clock.
+			end = min(end, f.EndMs)
+		}
+		return end
 	case !f.Boss && f.EndMs > 0:
 		return f.EndMs
 	case len(f.Events) > 0:

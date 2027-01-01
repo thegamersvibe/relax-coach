@@ -1069,5 +1069,47 @@
     "new": "len(m.LockAuras) == 0 {",
     "killed_by": "TestAvoidableDeathOnePerSource",
     "rule": "1.10.7 B1: one_per_source is an admission field, so the killing blow is judged"
+  },
+  {
+    "file": "desktop/internal/raid/death/account.go",
+    "old": "; !ok {",
+    "new": "; false && !ok {",
+    "killed_by": "TestAccountCountsEveryDeathOnce",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/death/account.go",
+    "old": "> runEndMs",
+    "new": ">= runEndMs",
+    "killed_by": "TestAccountCountsEveryDeathOnce",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/death/account.go",
+    "old": "a.AfterEnd+a.Unproven+lost",
+    "new": "a.Unproven+lost",
+    "killed_by": "TestAccountCountsEveryDeathOnce",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/death/account.go",
+    "old": "a.AfterEnd+a.Unproven+lost",
+    "new": "a.AfterEnd+lost",
+    "killed_by": "TestAccountCountsEveryDeathOnce",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/death/account.go",
+    "old": "a.AfterEnd+a.Unproven+lost",
+    "new": "a.AfterEnd+a.Unproven",
+    "killed_by": "TestAccountCountsEveryDeathOnce",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/death/account.go",
+    "old": "\t\t\ta.SpiritEnds++\n",
+    "new": "",
+    "killed_by": "TestAccountCountsEveryDeathOnce",
+    "rule": "1.14.2: every death counts once"
   }
 ]

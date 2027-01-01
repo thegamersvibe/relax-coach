@@ -112,13 +112,13 @@ func TestTrimGapReloadAfterEncounterEntryRefused(t *testing.T) {
 
 // Item 3: a terminal clock spike (+1 h on the last swing and death of the
 // tail-death log), then the line that ends the run: a copy of the opening
-// header at 400 s, or another instance's zone line. The source leaves the
-// spiked death out by the ending line; the copy stops before it and keeps
-// the death (header) or reads the fight as cut (zone line).
+// header at 400 s, or another instance's zone line. The death lies after the
+// run's end, so the night is refused. Without the death the header's night is
+// published; the copy of the zone line's still reads the fight as cut.
 func TestTrimGapEndingLineAfterSpikeRefused(t *testing.T) {
 	base := tailDeathLog(t, true)
 	for _, tc := range []struct{ name, want string }{
-		{"header", "trimmed night differs from source: players[0].deaths[0]"},
+		{"header", ""},
 		{"instance", "trimmed night differs from source: fights[1].partial"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,9 +136,15 @@ func TestTrimGapEndingLineAfterSpikeRefused(t *testing.T) {
 				}
 				raw = append(raw, l...)
 			}
+			refusedForDeaths(t, raw, rules(t), 0)
+			raw = withoutLastDeath(t, raw)
 			runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 			if err != nil || len(runs) != 1 || nightDeaths(t, runs[0].Night.Bytes) != 0 {
-				t.Fatalf("source runs=%d err=%v want one night without the spiked death", len(runs), err)
+				t.Fatalf("source runs=%d err=%v want one night without a death", len(runs), err)
+			}
+			if tc.want == "" {
+				checkRunsAndTrims(t, raw, []int64{1})
+				return
 			}
 			refusedNight(t, raw, runs, runs[0], false, tc.want)
 		})

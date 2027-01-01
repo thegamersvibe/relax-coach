@@ -100,6 +100,20 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Every death counts once (scoring 1.14.2)
+
+- A priest who dies in one pull and whose death line comes in the next died
+  once: that line only ends his spirit. The same goes for two lines at most
+  15.5 s apart with nothing between that his spirit could not do itself.
+- A boss pull ends at its END line, also when the fight length written there
+  runs longer. So a priest killed 15.5 s or less before the END is counted
+  (issue 274).
+- A second death needs a sign that he was alive in between, and a death must lie
+  inside the run. If a log fails that, the night is refused instead of published
+  with a wrong count (`docs/raid/NIGHT-FILE.md`).
+
+No price, weight, role rule or mechanic changes.
+
 ### The unit with the encounter's name is the boss (scoring 1.14.1)
 
 On an encounter without `boss_units` the boss was the damaged creature with the

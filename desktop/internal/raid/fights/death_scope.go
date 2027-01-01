@@ -6,12 +6,24 @@ package fights
 type playerDeathPosition struct {
 	at      int64
 	inFight bool
+	run     int // number of the run being read when its line came
 }
 
 // Final spans matter: a pending exit may resume, an empty visit emits no run,
 // and file-order timestamps need not be monotonic. Classify only after EOF.
-func (r *Result) countPlayerDeaths(deaths []playerDeathPosition) {
+// kept gives each flushed run's index in Runs (-1: no fight). A death no pull
+// read but stamped inside one of its run's pulls is that run's LostDeaths.
+func (r *Result) countPlayerDeaths(deaths []playerDeathPosition, kept []int) {
 	for _, death := range deaths {
+		if !death.inFight && death.run < len(kept) && kept[death.run] >= 0 {
+			run := &r.Runs[kept[death.run]]
+			for _, f := range run.Fights {
+				if death.at >= f.StartMs && death.at <= f.EndMs {
+					run.LostDeaths++
+					break
+				}
+			}
+		}
 		inRun := false
 		for _, run := range r.Runs {
 			if death.at >= run.StartMs && death.at <= run.EndMs {

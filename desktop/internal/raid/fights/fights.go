@@ -22,6 +22,7 @@ import (
 // No defaults are compiled into this package.
 type Params struct {
 	PullGapMs, TailMs, LowConfidenceFightMs int64
+	Spirit                                  SpiritRule // a priest's late death line
 	ReentryGapMs                            int64
 	// TankMinMeleeDamageShare is the raid runs' inclusive share of effective
 	// hostile melee damage. Other runs keep the landed-swing rule below.
@@ -127,7 +128,10 @@ type Run struct {
 	// vouches for has an END agreeing with it after the run's end. A quiet
 	// stretch before a real pull and a clock spike read the same there, so
 	// the night is not published (it could drop a death or count one twice).
-	AmbiguousClock          bool
+	AmbiguousClock bool
+	// LostDeaths counts player deaths stamped inside one of the run's pulls
+	// that no pull read. The night would miss them, so it is not published.
+	LostDeaths              int
 	ClassCasts              map[string][]string // complete run; distinct classes per Player GUID
 	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
 	ClassDisagreements      int                 // local conflicts plus cross-fight talent contradictions
@@ -379,7 +383,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	initialized, ended := false, false
 	seenEnds := map[int64]bool{}
 	anchor, position := "start", 0
-	runs := 0 // flushed runs, including empty ones; aligns the two Stream passes
+	var keptRuns []int // per flushed run its index in result.Runs, -1 when empty
+	living := lives{}  // the run's deaths so far; flush forgets them
+	runs := 0          // flushed runs, including empty ones; aligns the two Stream passes
 	finish := func() {
 		if f == nil {
 			return
@@ -399,6 +405,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			position++
 			f.ID = anchor + ":" + strconv.Itoa(position)
 		}
+		living.endPull(*f, p.Spirit)
 		f.ObservedGroupSize = observedGroupSize(*f)
 		fact := collectFightFacts(*f)
 		owners := p.stream.owners(runs, actors)
@@ -521,6 +528,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			result.Runs = append(result.Runs, r)
 		}
 		p.stream.record(runs, kept, actors)
+		keptRuns = append(keptRuns, kept)
+		clear(living)
 		runs++
 		r, facts, actors = Run{}, nil, newActorIndex()
 		petOwners = map[string]string{}
@@ -789,6 +798,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !enabled {
 			prep.observe(e, p.PrepAuraCategories)
 			if pendingExit {
+				living.sign(e, p.Spirit) // he can come back alive and write no line for it
 				outside.observe(e, p.PrepAuraCategories)
 			}
 			return nil
@@ -830,6 +840,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				roster[id] = true
 			}
 		}
+		living.sign(e, p.Spirit)
 		actors.observe(e)
 		actors.observeClass(e, p)
 		if start {
@@ -917,10 +928,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if p.MaxFightBytes > 0 && len(f.Events) > 0 && e.Offset+e.Len-f.Events[0].Offset > p.MaxFightBytes {
 			return &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
 		}
-		f.Events = append(f.Events, e)
+		living.hit(&e, len(r.Fights), p.Spirit)
 		if death >= 0 {
 			playerDeaths[death].inFight = true
+			living.death(&e, len(r.Fights), p.Spirit)
 		}
+		f.Events = append(f.Events, e)
 		if !ended {
 			f.EndMs = max(f.StartMs, f.EndMs, e.TimeMs)
 		}
@@ -946,7 +959,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		death := -1
 		if e.IsDeath() && player(e.Dst.ID) {
-			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs})
+			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs, run: runs})
 			death = len(playerDeaths) - 1
 		}
 		if err := step(e, death); err != nil {
@@ -962,7 +975,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	if err := p.stream.failed(); err != nil {
 		return Result{}, err
 	}
-	result.countPlayerDeaths(playerDeaths)
+	result.countPlayerDeaths(playerDeaths, keptRuns)
 	return result, nil
 }
 
