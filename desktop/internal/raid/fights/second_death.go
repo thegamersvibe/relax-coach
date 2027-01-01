@@ -1,6 +1,10 @@
 package fights
 
-import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+import (
+	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
 
 // SpiritRule is what this package needs to know of a priest's death (package
 // cfg, spirit.go). The zero value knows no spirit.
@@ -15,7 +19,7 @@ const (
 	// can still belong to the life that just ended.
 	signMs = 500
 	// hitLineMs: an ordinary death line follows its hit within this.
-	hitLineMs = 1000
+	hitLineMs = int64(time.Second / time.Millisecond)
 )
 
 // life is a player's last death in the run and what the log showed of him
