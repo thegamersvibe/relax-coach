@@ -52,6 +52,13 @@ func TestOneSignOfLifeIsEnough(t *testing.T) {
 		l.killed(111000, spiritPriest)
 		l.revived(113000, spiritPriest)
 	}
+	spiritReload := func(l *clockLog) {
+		spirit(l)
+		l.header(101000)
+		l.castStarted(101500, spiritPriest, "10917")
+		l.zone(104000, 409, "Molten Core", 9)
+		l.line(104001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: l.p.ID, Stats: make([]int64, 24)})...)
+	}
 	for _, x := range []struct {
 		name string
 		want int
@@ -67,6 +74,9 @@ func TestOneSignOfLifeIsEnough(t *testing.T) {
 		{"priest, a cast he started", 2, func(l *clockLog) { priest(l); l.castStarted(189100, spiritPriest, "10917") }},
 		{"a priest's spirit", 1, spirit},
 		{"a priest's spirit, a cast it started", 1, func(l *clockLog) { spirit(l); l.castStarted(98000, spiritPriest, "10917") }},
+		{"a priest's spirit, a /reload", 1, spiritReload},
+		{"a priest's spirit, its cast in a /reload", 1, func(l *clockLog) { spiritReload(l); l.cast(103000, spiritPriest, "10917") }},
+		{"a priest's spirit, a buff on it in a /reload", 1, func(l *clockLog) { spiritReload(l); l.buffed(103000, spiritPriest) }},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			l, pl := newClockLog(t), tenPlayers()

@@ -2506,7 +2506,14 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\t\tliving.sign(h.e, p.Spirit)\n",
+    "old": "living.sign(h.e, p.Spirit, true)",
+    "new": "living.sign(h.e, p.Spirit, false)",
+    "killed_by": "TestReloadLineKeepsTheCorpse",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\t\tliving.sign(h.e, p.Spirit, true)\n",
     "new": "\t\t\t\t\t_ = h\n",
     "killed_by": "TestSecondDeathAcrossRunsAndOutside",
     "rule": "1.14.2: every death counts once"
@@ -2527,7 +2534,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\tliving.sign(e, p.Spirit) // he can",
+    "old": "\t\t\t\tliving.sign(e, p.Spirit, false) // he can",
     "new": "\t\t\t\t// he can",
     "killed_by": "TestSecondDeathAcrossRunsAndOutside",
     "rule": "1.14.2: every death counts once"

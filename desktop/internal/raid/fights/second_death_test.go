@@ -138,6 +138,50 @@ func TestSecondDeathMarks(t *testing.T) {
 	}
 }
 
+// A spirit acts during the logger's /reload too. Those lines show a player
+// alive, but inside the spirit's time they make no new death of a later hit.
+func TestReloadLineKeepsTheCorpse(t *testing.T) {
+	kills := func(e model.Event) bool { return e.Kind == model.Damage && e.HP.Present && e.HP.V == 0 }
+	zone := func(at int64) model.Event { return modeltest.At(at).Zone(42, "Invented Halls", 2).Build() }
+	hit := func(at, hp int64) model.Event {
+		e := modeltest.At(at).Src(modeltest.Creature("Invented Foe", 9)).Dst(alia).Spell(81, "Invented Bolt").Damage(20, -1).Build()
+		e.InfoUnit, e.HP, e.HPMax = alia.ID, model.Some(hp), model.Some(100)
+		return e
+	}
+	for _, x := range []struct {
+		name string
+		line model.Event
+		want model.Again
+	}{
+		{"nothing", model.Event{Kind: model.CastFailed}, model.Corpse},
+		{"a cast", model.Event{Kind: model.CastSuccess, Src: alia, SpellID: 1}, model.Corpse},
+		{"health", model.Event{Kind: model.CastFailed, InfoUnit: alia.ID, HP: model.Some(50)}, model.Corpse},
+		{"a buff", model.Event{Kind: model.AuraApplied, Dst: alia, AuraType: "BUFF", SpellID: 2}, model.Corpse},
+		{"a resurrection", model.Event{Kind: model.Resurrect, Dst: alia}, 0},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			p := params()
+			p.Spirit = SpiritRule{MaxMs: 15500, KillingHit: kills}
+			p.DetailsFor = func(model.Fight) bool { return true }
+			x.line.TimeMs = 20000
+			log := []model.Event{headerAt(0, nil), zone(1), hit(17000, 50), scopeDeath(18000), headerAt(19000, nil), x.line, zone(21000), hit(33501, 0)}
+			var marks []model.Again
+			for _, r := range build(t, log, p).Runs {
+				for _, f := range r.Fights {
+					for _, e := range f.Events {
+						if kills(e) {
+							marks = append(marks, e.Again)
+						}
+					}
+				}
+			}
+			if len(marks) != 1 || marks[0] != x.want {
+				t.Errorf("marks %04b, want [%04b]", marks, x.want)
+			}
+		})
+	}
+}
+
 var pullB = model.Event{Kind: model.EncounterStart, TimeMs: 30000}
 
 // Two raids, and a stay outside: what the run remembers ends with the run, and

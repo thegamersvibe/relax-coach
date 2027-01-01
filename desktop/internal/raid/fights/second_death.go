@@ -33,7 +33,7 @@ type life struct {
 	over   bool // the line ended his spirit: health after it is a new life
 	alive  bool // proven since
 	seen   bool // health, a cast or a buff since, which a spirit shows too
-	acted  bool // the same from a cast he only started or his swing
+	acted  bool // the same from a weak line, see sign
 
 	hit    bool // a hit took him to 0 since that line
 	hitMs  int64
@@ -50,8 +50,10 @@ func (l lives) of(id string) *life {
 	return l[id]
 }
 
-// sign reads one line of the run for what it shows of the dead.
-func (l lives) sign(e model.Event, rule SpiritRule) {
+// sign reads one line of the run for what it shows of the dead. A line held
+// for a /reload's zone line is weak, as a cast he only started and his swing
+// are: in a spirit's time none of them makes a later hit on the corpse a death.
+func (l lives) sign(e model.Event, rule SpiritRule, held bool) {
 	if s := l[e.Dst.ID]; s != nil && e.Kind == model.Resurrect {
 		s.alive, s.open, s.hit = true, false, false
 	}
@@ -64,20 +66,19 @@ func (l lives) sign(e model.Event, rule SpiritRule) {
 		s.alive = s.alive || s.over || e.TimeMs-s.diedMs > rule.MaxMs
 	}
 	if e.HP.Present && e.HP.V > 0 {
-		show(e.InfoUnit, false)
+		show(e.InfoUnit, held)
 	}
 	if e.Kind == model.CastSuccess {
-		show(e.Src.ID, false)
+		show(e.Src.ID, held)
 	}
 	// A log without advanced logging has no health: there a cast he only
-	// started and his own swing can be all he shows. A spirit starts casts too,
-	// so in its time they never turn a later hit on the corpse into a death.
+	// started and his own swing can be all he shows.
 	swing := e.Kind == model.Damage && e.Stream == model.SwingSource
 	if e.Kind == model.CastStart || swing {
 		show(e.Src.ID, true)
 	}
 	if e.Kind == model.AuraApplied && e.AuraType == "BUFF" {
-		show(e.Dst.ID, false)
+		show(e.Dst.ID, held)
 	}
 }
 
