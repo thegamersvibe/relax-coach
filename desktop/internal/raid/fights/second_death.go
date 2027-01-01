@@ -15,7 +15,7 @@ type SpiritRule struct {
 }
 
 const (
-	// signMs: health, a cast or a buff sooner than this after the death line
+	// signMs: health, a cast, a swing or a buff sooner than this after the death line
 	// can still belong to the life that just ended.
 	signMs = 500
 	// hitLineMs: an ordinary death line follows its hit within this.
@@ -32,7 +32,7 @@ type life struct {
 	pull   int
 	over   bool // the line ended his spirit: health after it is a new life
 	alive  bool // proven since
-	seen   bool // health, a cast or a buff since, which a spirit shows too
+	seen   bool // health, a cast, a swing or a buff since, which a spirit can show too
 
 	hit    bool // a hit took him to 0 since that line
 	hitMs  int64
@@ -65,7 +65,10 @@ func (l lives) sign(e model.Event, rule SpiritRule) {
 	if e.HP.Present && e.HP.V > 0 {
 		show(e.InfoUnit)
 	}
-	if e.Kind == model.CastSuccess {
+	// A log without advanced logging has no health: there a cast he only
+	// started and his own swing can be all he shows.
+	swing := e.Kind == model.Damage && e.Stream == model.SwingSource
+	if e.Kind == model.CastSuccess || e.Kind == model.CastStart || swing {
 		show(e.Src.ID)
 	}
 	if e.Kind == model.AuraApplied && e.AuraType == "BUFF" {

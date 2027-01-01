@@ -665,6 +665,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
 			switch {
 			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):
+				for _, h := range held { // dropped here, but one can show a dead player alive
+					living.sign(h.e, p.Spirit)
+				}
 				rejoin, held = true, []heldEvent{{e, death}} // see roster
 				return nil
 			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:

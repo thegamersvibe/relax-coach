@@ -32,6 +32,13 @@ func TestSecondDeathMarks(t *testing.T) {
 	cast := func(at int64) model.Event {
 		return model.Event{Kind: model.CastSuccess, TimeMs: at, Src: alia, SpellID: 1}
 	}
+	castStart := func(at int64) model.Event {
+		return model.Event{Kind: model.CastStart, TimeMs: at, Src: alia, SpellID: 1}
+	}
+	swing := func(at int64, src, dst model.Actor, stream model.Stream) model.Event {
+		return model.Event{Kind: model.Damage, Stream: stream, TimeMs: at, Src: src, Dst: dst}
+	}
+	foe := modeltest.Creature("Invented Foe", 9)
 	aura := func(at int64, kind string) model.Event {
 		return model.Event{Kind: model.AuraApplied, TimeMs: at, Dst: alia, AuraType: kind, SpellID: 2}
 	}
@@ -55,6 +62,12 @@ func TestSecondDeathMarks(t *testing.T) {
 		{"three lines: the time counts from the first", []model.Event{died(35000), died(45000), died(50501)}, []model.Again{none, life | spirit, life}},
 		{"no health", []model.Event{died(35000), {Kind: model.Heal, TimeMs: 52000, InfoUnit: alia.ID, HP: model.Some(0)}, died(55000)}, []model.Again{none, life}},
 		{"a cast", []model.Event{died(35000), cast(40000), died(45000)}, []model.Again{none, seen | spirit}},
+		{"a cast he started", []model.Event{died(35000), castStart(40000), died(45000)}, []model.Again{none, seen | spirit}},
+		{"a cast he started, past the spirit's time", []model.Event{died(35000), castStart(50501), died(55000)}, []model.Again{none, none}},
+		{"his swing", []model.Event{died(35000), swing(40000, alia, foe, model.SwingSource), died(45000)}, []model.Again{none, seen | spirit}},
+		{"his swing, past the spirit's time", []model.Event{died(35000), swing(50501, alia, foe, model.SwingSource), died(55000)}, []model.Again{none, none}},
+		{"a swing at him", []model.Event{died(35000), swing(40000, foe, alia, model.SwingSource), died(45000)}, []model.Again{none, life | spirit}},
+		{"other damage of his, which can outlive him", []model.Event{died(35000), swing(40000, alia, foe, 0), died(45000)}, []model.Again{none, life | spirit}},
 		{"a buff", []model.Event{died(35000), aura(40000, "BUFF"), died(45000)}, []model.Again{none, seen | spirit}},
 		{"a debuff", []model.Event{died(35000), aura(40000, "DEBUFF"), died(45000)}, []model.Again{none, life | spirit}},
 		{"a resurrection", []model.Event{died(35000), res(40000), died(45000)}, []model.Again{none, none}},
@@ -141,6 +154,8 @@ func TestSecondDeathAcrossRunsAndOutside(t *testing.T) {
 		{"one run", []model.Event{zone(1, 42), hit(4000), scopeDeath(5000), hit(8000), scopeDeath(9000)}, model.NoLife | model.InSpirit},
 		{"the next run", []model.Event{zone(1, 42), hit(4000), scopeDeath(5000), zone(6000, 43), hit(8000), scopeDeath(9000)}, 0},
 		{"outside and back", []model.Event{zone(1, 42), hit(4000), scopeDeath(5000), outside(6000), zone(7500, 42), hit(8000), scopeDeath(9000)}, model.NoLife | model.InSpirit},
+		{"a /reload", []model.Event{headerAt(0, nil), zone(1, 42), hit(4000), scopeDeath(5000), headerAt(6000, nil), zone(7500, 42), hit(8000), scopeDeath(9000)}, model.NoLife | model.InSpirit},
+		{"a resurrection before the /reload's zone line", []model.Event{headerAt(0, nil), zone(1, 42), hit(4000), scopeDeath(5000), headerAt(6000, nil), {Kind: model.Resurrect, TimeMs: 7000, Dst: alia}, zone(7500, 42), hit(8000), scopeDeath(9000)}, 0},
 		{"a cast while outside", []model.Event{zone(1, 42), hit(4000), scopeDeath(5000), outside(6000), cast, zone(7500, 42), hit(8000), scopeDeath(9000)}, model.SpiritOnly | model.InSpirit},
 	} {
 		t.Run(x.name, func(t *testing.T) {
