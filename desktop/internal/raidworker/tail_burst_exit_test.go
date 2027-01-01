@@ -13,8 +13,8 @@ import (
 // (61,500 ms) and UNIT_DIED (61,550 ms) shifted by +1 h, the boss's END at
 // 61,000 and the legacy exit at 400,000 unchanged, in the same line order.
 // The exit comes back more than PullGapMs before the two spiked lines, so the
-// run ends at the exit and the night holds no death, as on c47f3ec; the
-// trimmed copy reads back the same.
+// run ends at the exit and the death lies after it: the night is refused.
+// Without the death line it is published, and the trimmed copy reads the same.
 func TestTerminalSpikedBurstThenExitKeepsDeathOut(t *testing.T) {
 	raw := tailDeathLog(t, true)
 	at := time.Date(2026, 1, 2, 19, 0, 0, 0, time.UTC)
@@ -37,8 +37,10 @@ func TestTerminalSpikedBurstThenExitKeepsDeathOut(t *testing.T) {
 	}
 	shift(61500, "SWING_DAMAGE_LANDED", swing)
 	shift(61550, "UNIT_DIED", died)
+	refusedForDeaths(t, raw, rules(t), 0)
+	raw = withoutLastDeath(t, raw)
 	if got := packDeaths(t, raw); got != 0 {
-		t.Fatalf("canonical deaths=%d want 0 (the spiked death lies past the exit)", got)
+		t.Fatalf("canonical deaths=%d want 0", got)
 	}
 	checkRunsAndTrims(t, raw, []int64{1})
 }

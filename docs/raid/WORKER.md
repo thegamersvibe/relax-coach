@@ -98,8 +98,8 @@ or whole-reference fallback is allowed. A summon outside the retained bounds or
 a final trash pull whose partial state changes at EOF can still fail the full
 comparison; this is an explicit fail-closed limitation, not score loss.
 
-A source whose run for the night has an ambiguous clock (the app pipeline
-refuses that run) fails the merge or score job with reason
+A source whose run for the night has an ambiguous clock, or deaths that don't
+add up (`NIGHT-FILE.md`; the app pipeline refuses that run too), fails the merge or score job with reason
 `ambiguous_run_clock`. The source is never reported dropped and the night is
 never published from the other loggers without it; like a changed identity,
 the merge retries wait up to a day.
@@ -696,7 +696,8 @@ without `score/night` (S-C.1 not deployed) is a run-level stop (below).
 - `memory_ceiling_exceeded`, `engine_input_budget_exceeded`
 - `budget_exhausted` (a started job ran out of the run budget)
 - `night_identity` (also for the trim checks), `night_too_large`
-- `ambiguous_run_clock` (a source's run for the night has an ambiguous clock)
+- `ambiguous_run_clock` (a source's run for the night has an ambiguous clock,
+  or deaths that don't add up)
 - `raw_hash_mismatch`, `part_integrity_failed`, `insufficient_matching_sources`,
   `sources_changed`, `no_sources`, `source_limit`
 - `sources_unverified` (score_publish or score_finish refused the reported

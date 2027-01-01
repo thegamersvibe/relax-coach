@@ -30,6 +30,7 @@ type actorIndex struct {
 	logger   model.Actor
 	advanced bool
 	classes  map[string]map[string]bool
+	talents  map[string]map[string]bool // by every COMBATANT_INFO of the run, as classes by casts
 	// Nil outside raid nights. Streaming reuses the index pass's final proof.
 	nightMembers map[string]bool
 	// The run's Params.PrepClassFor answer, set at run end; nil before.
@@ -186,6 +187,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	r.Logger, r.Advanced = s.logger, r.Advanced || s.advanced
 	resolved, roster := s.resolved(), map[string]bool{}
 	r.ClassCasts = s.classCasts()
+	priests := s.priests()
 	if r.Kind == model.RunRaid {
 		s.nightMembers = map[string]bool{}
 		for i, f := range r.Fights {
@@ -200,6 +202,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = runInstance(r)
 		f.RunContext = true
+		f.Priests = priests
 		old, oldPlayers, oldUnowned := f.Owners, f.Players, f.Unowned
 		s.project(f, fact.touched, resolved, fact.members)
 		if !f.Boss {

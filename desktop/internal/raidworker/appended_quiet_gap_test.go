@@ -33,28 +33,28 @@ func quietTrashLog(t *testing.T) []byte {
 	return l.b.Bytes()
 }
 
-// Known limit (#161, also on main): a death after a quiet stretch is the
+// Known limit (#161): a death after a quiet stretch is the
 // run's when the log is read alone. A complete session by another logger
-// appended after it, stamped earlier, ends the run at its last corroborated
-// line (the stretch reads like a spiked burst), so the combined log's night
-// has no death while its trimmed copy, read alone, has it. The trim guard
-// refuses that night and nothing is published; it is never uploaded
-// without the death.
+// appended after it, stamped earlier or later, ends the run at its last corroborated
+// line (the stretch reads like a spiked burst), so the death
+// lies after the run's end. App and worker refuse that night; it is never
+// published without the death. Read alone, app and worker publish it with the
+// death.
 func TestAppendedSessionAfterQuietGapRefused(t *testing.T) {
 	a := quietTrashLog(t)
-	for _, shift := range []time.Duration{-24 * time.Hour, -time.Hour, -2 * time.Minute} {
+	for _, shift := range []time.Duration{-24 * time.Hour, -time.Hour, -2 * time.Minute, 2 * time.Minute, 24 * time.Hour} {
 		t.Run(shift.String(), func(t *testing.T) {
 			b := otherSession(t, shift, true)
-			alone, err := Analyze(context.Background(), bytes.NewReader(a), rules(t))
-			if err != nil || len(alone) != 1 || nightDeaths(t, alone[0].Night.Bytes) != 1 {
-				t.Fatalf("fixture: runs=%d err=%v want one night with the trash death", len(alone), err)
+			alone := clockNights(t, a, rules(t)) // app and worker agree
+			if len(alone) != 1 || nightDeaths(t, alone[0].Night.Bytes) != 1 {
+				t.Fatalf("read alone: %d nights, want one with the trash death", len(alone))
 			}
 			all := bytes.Join([][]byte{a, b}, nil)
+			refusedForDeaths(t, all, rules(t), 0)
 			runs, err := Analyze(context.Background(), bytes.NewReader(all), rules(t))
-			if err != nil || len(runs) != 2 || nightDeaths(t, runs[0].Night.Bytes) != 0 {
-				t.Fatalf("combined runs=%d err=%v want two nights, the first without the death (#161)", len(runs), err)
+			if err != nil || len(runs) != 1 || runs[0].NightID == alone[0].NightID {
+				t.Fatalf("combined runs=%d err=%v want only the other session's night", len(runs), err)
 			}
-			refusedNight(t, all, runs, runs[0], true, "differs from source")
 		})
 	}
 }

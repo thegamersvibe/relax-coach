@@ -751,7 +751,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeathPosition{at: e.TimeMs}",
+    "old": "playerDeathPosition{at: e.TimeMs, run: runs}",
     "new": "playerDeathPosition{at: 0}",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
@@ -775,8 +775,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "result.countPlayerDeaths(playerDeaths)",
-    "new": "// omit death-scope accounting",
+    "old": "result.countPlayerDeaths(playerDeaths, keptRuns)",
+    "new": "_ = keptRuns // omit death-scope accounting",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
@@ -2286,5 +2286,292 @@
     "old": "named == bestNamed && (hp[id]",
     "new": "(hp[id]",
     "killed_by": "TestNamesakeIsTheBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "e.TimeMs-s.lineMs < signMs",
+    "new": "e.TimeMs-s.lineMs <= signMs",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "!s.dead || e.TimeMs-s.lineMs < signMs",
+    "new": "e.TimeMs-s.lineMs < signMs && !s.dead",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s.alive || s.over ||",
+    "new": "s.alive ||",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "e.TimeMs-s.diedMs > rule.MaxMs\n\t}",
+    "new": "e.TimeMs-s.diedMs >= rule.MaxMs\n\t}",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "e.HP.Present && e.HP.V > 0",
+    "new": "e.HP.Present",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "e.Kind == model.CastSuccess",
+    "new": "false",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": " && e.AuraType == \"BUFF\"",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s != nil && e.Kind == model.Resurrect",
+    "new": "false && s != nil",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s.alive, s.open, s.hit = true, false, false",
+    "new": "s.alive = true",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s.open && e.TimeMs-s.openMs <= rule.MaxMs ||",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s.dead && s.pull != pull && !s.alive",
+    "new": "s.dead && !s.alive",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "(!s.seen || e.TimeMs-s.diedMs <= rule.MaxMs)",
+    "new": "!s.seen",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "(!s.seen || e.TimeMs-s.diedMs <= rule.MaxMs)",
+    "new": "e.TimeMs-s.diedMs <= rule.MaxMs",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "again := s.dead && !s.alive",
+    "new": "again := s.dead",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s.hitMs > s.lineMs+hitLineMs && (atHit",
+    "new": "s.hitMs > s.lineMs && (atHit",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "(atHit || at-s.lineMs > rule.MaxMs",
+    "new": "(at-s.lineMs > rule.MaxMs",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "at-s.lineMs > rule.MaxMs && since",
+    "new": "since",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "since < hitLineMs\n",
+    "new": "since <= hitLineMs\n",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "at-s.openMs <= rule.MaxMs &&",
+    "new": "at-s.openMs < rule.MaxMs &&",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": " && !(atHit && s.hitMs > s.openMs+hitLineMs)",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "at >= s.diedMs && at-s.diedMs",
+    "new": "at-s.diedMs",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "at-s.diedMs <= rule.MaxMs {\n\t\t\te.Again",
+    "new": "at-s.diedMs < rule.MaxMs {\n\t\t\te.Again",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "next.diedMs, next.over = s.diedMs, true",
+    "new": "next.over = true",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "case s.hit && since >= hitLineMs",
+    "new": "case s.hit && since >= 0",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "next.diedMs, next.over = s.hitMs, true",
+    "new": "next.diedMs = s.hitMs",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "s.open, s.openMs = true, at",
+    "new": "s.open, s.openMs = true, at-1",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tliving.endPull(*f, p.Spirit)\n",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tclear(living)\n",
+    "new": "",
+    "killed_by": "TestSecondDeathAcrossRunsAndOutside",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tliving.sign(e, p.Spirit) // he can",
+    "new": "\t\t\t\t// he can",
+    "killed_by": "TestSecondDeathAcrossRunsAndOutside",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tliving.hit(&e, len(r.Fights), p.Spirit)\n",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "living.death(&e, len(r.Fights), p.Spirit)",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/death_scope.go",
+    "old": "!death.inFight && death.run",
+    "new": "death.run",
+    "killed_by": "TestLostDeaths",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/death_scope.go",
+    "old": "death.at >= f.StartMs",
+    "new": "death.at > f.StartMs",
+    "killed_by": "TestLostDeaths",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/death_scope.go",
+    "old": "death.at <= f.EndMs",
+    "new": "death.at < f.EndMs",
+    "killed_by": "TestLostDeaths",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/death_scope.go",
+    "old": "\t\t\t\t\tbreak\n",
+    "new": "",
+    "killed_by": "TestLostDeaths",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/death_scope.go",
+    "old": "&& kept[death.run] >= 0",
+    "new": "",
+    "killed_by": "TestPlayerDeathsOutsideRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/classes.go",
+    "old": "len(s.talents[id]) == 0 && ",
+    "new": "",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/classes.go",
+    "old": "len(s.talents[id]) == 0 && len(classes) == 1 &&",
+    "new": "len(s.talents[id]) == 0 &&",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/classes.go",
+    "old": "range s.talents {\n\t\tif len(classes) == 1 &&",
+    "new": "range s.talents {\n\t\tif",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tf.Priests = owners.priests()\n",
+    "new": "",
+    "killed_by": "TestOutsiderHitCannotChangeBossUnitsOrRoles",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "\t\tf.Priests = priests\n",
+    "new": "\t\t_ = priests\n",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
   }
 ]

@@ -87,8 +87,8 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   limit (issue #161, also before this rule): lines after a quiet stretch longer than `pull_gap_ms`
   are off the chain and read exactly like such a burst, so an ending line stamped before them ends
   the run at its corroborated clock and a death after the stretch is counted outside every run
-  (`TestQuietStretchAfterEarlierEndingIsOutsideTheRun`); the worker's trim guard then refuses the
-  night rather than upload it without the death (`TestAppendedSessionAfterQuietGapRefused`).
+  (`TestQuietStretchAfterEarlierEndingIsOutsideTheRun`). A night with such a death is refused
+  (`TestAppendedSessionAfterQuietGapRefused`), see "Every death is accounted for" below.
   A boss START off the chain (after a quiet stretch, or a spiked START) vouches for its END only
   when a later line of the same fight agrees with the trusted clock before the START: it is
   stamped within `pull_gap_ms` of that chain. A line that is close only to the START shares the
@@ -104,9 +104,21 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   Known limit: such a night is refused even when its clock is fine, for example when the END is the
   run's last line and the fight length is 1 ms longer than END minus START. The app then saves no
   night, or only the worker's copy is refused (`TestR162FineClockIsRefused`). A missing night is
-  better than a wrong death count. The refusal does not catch every wrong count, though: when the
-  fight length does not reach past the run's end, a night with a death dropped or counted twice can
-  still be published (`TestR162WrongDeathsAreRefused`, `TestR162DoubledDeathIsRefused`).
+  better than a wrong death count. Wrong counts this check does not see are refused by the next one
+  (`TestR162WrongDeathsAreRefused`, `TestR162DoubledDeathIsRefused`).
+- **Every death is accounted for (scoring 1.14.2).** Each player death line the run's pulls read is
+  one published death, or the end of a priest's spirit whose death is counted already, in this pull
+  or the one before. The night is refused, by app and worker alike, if a death line is stamped after
+  the run's end, if one stamped inside a pull was read by no pull, or if a player's second death line
+  comes with no sign that he was alive in between. A sign is a resurrection, or at least 0.5 s after
+  the first line health above 0, a cast or a buff, or a new hit that took him to 0. A priest's spirit
+  shows health, casts and buffs too, so they count for him only once it must be over, 15.5 s after his
+  death at the latest. Who is a priest is read once from the whole run's log, by talents, else by
+  casts, so two pulls never read one death differently. Nothing is remembered from one run to the next
+  (`TestEveryDeathCountsOnce`, `TestDeathNoPullReadRefusesTheNight`,
+  `TestNoDeathCrossesIntoTheNextRaid`, `TestPriestKnownInOnePullOnly`). Another raider's log of the
+  same raid usually has no such fault; the app says so. A death stamped between two pulls belongs to
+  no pull: it is not in the night and does not refuse it.
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.

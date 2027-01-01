@@ -31,8 +31,9 @@ type Analysis struct {
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
 	// Ambiguous: the run's clock cannot be trusted (fights.Run
-	// AmbiguousClock), which the app pipeline refuses. Only buildNight's
-	// source loop sees such a run (to refuse the job); every other reader
+	// AmbiguousClock) or its deaths don't add up (death.Account), which the
+	// app pipeline refuses. Only buildNight's source loop sees such a run (to
+	// refuse the job); every other reader
 	// gets unambiguous(runs) and never sees it.
 	Ambiguous bool
 	Night     result.File
@@ -89,6 +90,7 @@ type runProjection struct {
 	deathViews []pipeline.DeathView
 	night      *score.Night
 	deaths     []model.Death
+	account    death.Account
 	wipes      []model.Wipe
 	spans      []fightSpan
 }
@@ -190,6 +192,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		v.deathViews = append(v.deathViews, pipeline.DeathRows(f, d, c)...)
 		v.avoid.Add(f, c)
 		v.deaths = append(v.deaths, d...)
+		v.account.Add(f, s.Run.EndMs)
 		v.wipes = append(v.wipes, w...)
 		v.night.Fight(f, d)
 		if f.Boss && !f.Partial {
@@ -237,7 +240,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		// An ambiguous clock is kept, marked, so a merge can refuse the
 		// night it names instead of dropping the source (the pipeline
 		// refuses it too).
-		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans, pullMs: v.pullMs}
+		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock || !v.account.Settled(run.LostDeaths), Bosses: int64(len(v.spans)), spans: v.spans, pullMs: v.pullMs}
 		// The gap belongs to the later run, including its zone-in and prelude.
 		a.offset, a.length, a.first, a.prepSeed = start, end-start, first, run.PrepSeed
 		if c.ErasSHA256() != "" {

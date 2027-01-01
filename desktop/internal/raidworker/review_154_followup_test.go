@@ -116,11 +116,13 @@ func TestDeltaDoublePack(t *testing.T) {
 				}
 				v = append(v, l...)
 			}
+			refusedForDeaths(t, v, rules(t), 0)
+			v = withoutLastDeath(t, v) // nothing after the run's end: published
 			end, out := qClock(t, v)
 			p := packDeaths(t, v)
 			t.Logf("clock=%d outside=%d packDeaths=%d", end, out, p)
 			deltaCheck(t, v, 1)
-			if out != 1 || p != 1 {
+			if out != 0 || p != 1 {
 				t.Errorf("spiked duplicate death counted")
 			}
 		})
@@ -154,10 +156,12 @@ func TestDeltaDouble(t *testing.T) {
 				}
 				v = append(v, l...)
 			}
+			refusedForDeaths(t, v, rules(t), 0)
+			v = withoutLastDeath(t, v) // nothing after the run's end: published
 			end, out := qClock(t, v)
 			t.Logf("clock=%d outside=%d", end, out)
 			deltaCheck(t, v, 1)
-			if out != 1 {
+			if out != 0 {
 				t.Errorf("spiked duplicate death counted")
 			}
 		})
@@ -178,6 +182,8 @@ func TestDeltaStartControl(t *testing.T) {
 			ix := bytes.Index(raw, []byte(" ENCOUNTER_START,"))
 			ix = bytes.LastIndexByte(raw[:ix], '\n') + 1
 			raw = bytes.Join([][]byte{raw[:ix], info, raw[ix:]}, nil)
+			refusedForDeaths(t, raw, rules(t), 0)
+			raw = withoutLastDeath(t, raw) // nothing after the run's end: published
 			end, out := qClock(t, raw)
 			t.Logf("clock=%d outside=%d", end, out)
 			deltaCheck(t, raw, 1)
@@ -263,21 +269,23 @@ func spikedStartLog(t *testing.T, ds int) []byte {
 	return v
 }
 
-// The worker publishes the death once whatever the START's stamp: the
-// night's source, its pack and the uploaded draft hold one death, the
-// spiked copy is outside the run (as on main before #154), and the run ends
-// at the exit. At 92662d2 the START at 46,000 ms published it twice.
+// A spiked copy of the death lies after the run's end, so the night is refused
+// whatever the START's stamp. Without the copy the worker publishes the death
+// once: the night's source, its pack and the uploaded draft hold one death, and
+// the run ends at the exit. At 92662d2 the START at 46,000 ms published it twice.
 func TestSpikedStartPublishesDeathOnce(t *testing.T) {
 	for _, ds := range []int{0, 20, 45} {
 		t.Run(fmt.Sprint("start+", ds, "s"), func(t *testing.T) {
 			raw := spikedStartLog(t, ds)
+			refusedForDeaths(t, raw, rules(t), 0)
+			raw = withoutLastDeath(t, raw)
 			end, outside := qClock(t, raw)
 			got := publishNights(t, raw)
 			if len(got) != 1 {
 				t.Fatalf("nights=%d want 1", len(got))
 			}
 			n := got[0]
-			if end != 62000 || outside != 1 || n.source != 1 || packDeaths(t, raw) != 1 || n.draft != 1 || n.trim != nil || n.merged != 1 || n.starts != 1 || n.finis != 1 {
+			if end != 62000 || outside != 0 || n.source != 1 || packDeaths(t, raw) != 1 || n.draft != 1 || n.trim != nil || n.merged != 1 || n.starts != 1 || n.finis != 1 {
 				t.Fatalf("end=%d outside=%d %+v pack=%d want the run to end at the exit with one death published", end, outside, n, packDeaths(t, raw))
 			}
 		})

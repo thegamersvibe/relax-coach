@@ -172,6 +172,7 @@ func FightParams(c cfg.Config) fights.Params {
 	}
 	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
 	params.PrepAuraCategories = c.PrepAuraCategories()
+	params.Spirit = fights.SpiritRule{MaxMs: cfg.SpiritMaxMs, KillingHit: cfg.KillingHit, OpenKills: cfg.OpenKills}
 	params.SpecFor = fights.TalentSpecFor(params)
 	return params
 }
