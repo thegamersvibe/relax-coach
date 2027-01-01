@@ -91,8 +91,29 @@ func TestOpenKillsReadsEverybodyAsAPriest(t *testing.T) {
 			t.Errorf("%s: %v, want %v", x.name, got, x.want)
 		}
 	}
-	if f.Classes["a"] != "MAGE" || len(f.Specs) != 1 {
+	if f.Classes["a"] != "MAGE" || len(f.Specs) != 1 || f.Priests != nil {
 		t.Error("the fight's classes changed")
+	}
+}
+
+// The run says who is a priest; a pull's own classes speak only without a run.
+func TestPriestIsTheRunsWord(t *testing.T) {
+	t.Parallel()
+	for _, x := range []struct {
+		name, class string
+		priests     map[string]bool
+		want        bool
+	}{
+		{"no run, priest", "PRIEST", nil, true},
+		{"no run, mage", "MAGE", nil, false},
+		{"run, class not known in this pull", "", map[string]bool{"a": true}, true},
+		{"run, the prep report alone says priest", "PRIEST", map[string]bool{}, false},
+	} {
+		f := model.Fight{StartMs: 1000, EndMs: 40000, DurationMs: model.Some(39000), Events: []model.Event{markedHit(35000, 0, 0)},
+			Classes: map[string]string{"a": x.class}, Priests: x.priests}
+		if _, open := cfg.PriestDeaths(f); open[0] != x.want {
+			t.Errorf("%s: open %v, want %v", x.name, open[0], x.want)
+		}
 	}
 }
 

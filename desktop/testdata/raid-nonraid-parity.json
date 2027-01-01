@@ -1311,7 +1311,7 @@
     },
     "NightFile": {
      "configVersion": "1.14.2",
-     "contentHash": "be08c63adc065dcb4c2f6707025bcda9d235d789152399dd0770f5854378ba2f",
+     "contentHash": "808d917294ccb679b16f6eb93028b861e467bb984cb8efed874be1ed89284535",
      "fights": [
       {
        "durationMs": 60000,
@@ -3095,7 +3095,7 @@
     },
     "NightFile": {
      "configVersion": "1.14.2",
-     "contentHash": "f10aa43b9b292a254961450f429f2f72cb82d4dfa5ab239d9920efd103f75ba5",
+     "contentHash": "fa5dc39caf2df78701d897f22b7cc722d39a5af56906f91c113846c73893430d",
      "fights": [
       {
        "durationMs": 60000,
@@ -4614,7 +4614,7 @@
     },
     "NightFile": {
      "configVersion": "1.14.2",
-     "contentHash": "dbed82130a91a9a3f6816097cd46ddc51a16805b7d4656e6b20bb2c55c3adca4",
+     "contentHash": "31887d8fcaaeb7d8902e4e9a01970afaf58060ecc4e064de4a3b5c735723dfd4",
      "fights": [
       {
        "durationMs": 6001,
@@ -5887,7 +5887,7 @@
     },
     "NightFile": {
      "configVersion": "1.14.2",
-     "contentHash": "041b0ccaaae4bfda11009f9998aae9573f5f024d7a0ea7edde2d11f36efade70",
+     "contentHash": "c43d1ed06f0f5ce602df8df287c6370fe4dd03ccf6e385fa9f28d9fd7fe08c24",
      "fights": [
       {
        "durationMs": 6001,

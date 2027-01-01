@@ -60,7 +60,7 @@ func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 			delete(died, e.InfoUnit)
 		}
 		id := e.Dst.ID
-		if f.Classes[id] != "PRIEST" && !strings.HasPrefix(f.Specs[id], "PRIEST.") {
+		if !priest(f, id) {
 			continue
 		}
 		j, dying := hit[id]
@@ -98,7 +98,12 @@ func PriestDeaths(f model.Fight) (late map[int]int, open map[int]bool) {
 	return late, open
 }
 
+// priest asks the whole run (Fight.Priests), so that two pulls never read one
+// death differently. A fight built outside a run has only its own classes.
 func priest(f model.Fight, id string) bool {
+	if f.Priests != nil {
+		return f.Priests[id]
+	}
 	return f.Classes[id] == "PRIEST" || strings.HasPrefix(f.Specs[id], "PRIEST.")
 }
 
@@ -110,19 +115,19 @@ func KillingHit(e model.Event) bool { return killingHit(e) }
 
 // OpenKills gives, per player, the last hit in the pull that is his death with
 // no death line in the pull (PriestDeaths' open). It reads everybody as a
-// priest: package fights asks before the run has settled the classes, and only
-// a priest's line is read with the answer.
+// priest: package fights asks before the run has settled who is one, and only a
+// priest's line is read with the answer.
 func OpenKills(f model.Fight) map[string]int64 {
-	all := map[string]string{}
+	all := map[string]bool{}
 	for _, e := range f.Events {
 		if killingHit(e) {
-			all[e.Dst.ID] = "PRIEST"
+			all[e.Dst.ID] = true
 		}
 	}
 	if len(all) == 0 {
 		return nil
 	}
-	f.Classes, f.Specs = all, nil
+	f.Priests = all
 	out := map[string]int64{}
 	_, open := PriestDeaths(f)
 	for i := range open {
@@ -172,7 +177,7 @@ func pullEnd(f model.Fight) int64 {
 // after a death line written at once.
 func SpiritHealth(f model.Fight, id string) map[int]bool {
 	out := map[int]bool{}
-	if f.Classes[id] != "PRIEST" && !strings.HasPrefix(f.Specs[id], "PRIEST.") || !Monotonic(f.Events) {
+	if !priest(f, id) || !Monotonic(f.Events) {
 		return out
 	}
 	late, starts := PriestDeaths(f)
@@ -215,7 +220,7 @@ func SpiritDeaths(f model.Fight) map[int]int {
 	var out map[int]int
 	for i, e := range f.Events {
 		id := e.Dst.ID
-		if !e.IsDeath() || f.Classes[id] != "PRIEST" && !strings.HasPrefix(f.Specs[id], "PRIEST.") {
+		if !e.IsDeath() || !priest(f, id) {
 			continue
 		}
 		hit, line := -1, false

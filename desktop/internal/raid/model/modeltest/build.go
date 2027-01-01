@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"reflect"
+	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
@@ -249,6 +250,17 @@ func (b *FightBuilder) Spec(p model.Actor, spec string) *FightBuilder {
 		b.f.Specs = map[string]string{}
 	}
 	b.f.Specs[p.ID] = spec
+	return b.priest(p, strings.HasPrefix(spec, "PRIEST."))
+}
+
+// priest marks p as one of the run's priests, as his class or spec says.
+func (b *FightBuilder) priest(p model.Actor, is bool) *FightBuilder {
+	if is && b.f.Priests == nil {
+		b.f.Priests = map[string]bool{}
+	}
+	if is {
+		b.f.Priests[p.ID] = true
+	}
 	return b
 }
 
@@ -258,7 +270,7 @@ func (b *FightBuilder) Class(p model.Actor, class string) *FightBuilder {
 		b.f.Classes = map[string]string{}
 	}
 	b.f.Classes[p.ID] = class
-	return b
+	return b.priest(p, class == "PRIEST")
 }
 
 // TalentClass records the talent provenance separately from fallback class.

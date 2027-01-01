@@ -3,6 +3,18 @@ package fights
 import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 
 func (s *actorIndex) observeClass(e model.Event, p Params) {
+	if e.Kind == model.CombatantInfo && e.Info != nil {
+		if class, _ := talentIdentity(e.Info.Talents, p); class != "" {
+			if s.talents == nil {
+				s.talents = map[string]map[string]bool{}
+			}
+			if s.talents[e.Info.PlayerID] == nil {
+				s.talents[e.Info.PlayerID] = map[string]bool{}
+			}
+			s.talents[e.Info.PlayerID][class] = true
+		}
+		return
+	}
 	if p.ClassSpell == nil || e.Kind != model.CastSuccess || !player(e.Src.ID) {
 		return
 	}
@@ -18,6 +30,24 @@ func (s *actorIndex) observeClass(e model.Event, p Params) {
 	}
 	s.classes[e.Src.ID][class] = true
 }
+
+// priests are the run's priests: by talents, else by casts, and nobody whose
+// evidence names two classes. Never nil.
+func (s *actorIndex) priests() map[string]bool {
+	out := map[string]bool{}
+	for id, classes := range s.classes {
+		if len(s.talents[id]) == 0 && len(classes) == 1 && classes["PRIEST"] {
+			out[id] = true
+		}
+	}
+	for id, classes := range s.talents {
+		if len(classes) == 1 && classes["PRIEST"] {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 func (s *actorIndex) classCasts() map[string][]string {
 	out := map[string][]string{}
 	for id, classes := range s.classes {

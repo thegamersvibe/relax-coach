@@ -379,6 +379,36 @@ func TestBrowserDeathsAreTheNightFiles(t *testing.T) {
 	}
 }
 
+// The log shows him to be a priest only in the boss pull, by his talents. His
+// death is one on both sides of its START and END, and a prep report that
+// knows better changes nothing (the worker has none).
+func TestPriestKnownInOnePullOnly(t *testing.T) {
+	pl := tenPlayers()
+	unknown := model.Actor{ID: "Player-999-FB00000D", Name: "SampleRoster13-TestRealm", Flags: 0x514}
+	for _, x := range []struct {
+		name      string
+		hit, line int64
+	}{
+		{"killed in trash, his line in the boss pull", 35000, 50000},
+		{"killed in the boss pull, his line in trash", 97000, 112000},
+		{"both in trash", 20100, 35100},
+		{"both in the boss pull", 50000, 65000},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			settled(t, raidNight(t, 0, func(l *clockLog) {
+				l.line(40001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: unknown.ID, Stats: make([]int64, 24), Talents: [][3]int64{{105853, 1, 5}, {105863, 1, 5}}})...)
+				for at := int64(22000); at < 116000; at += 2000 {
+					if at < 38000 || at > 103000 {
+						l.groupDamage(at, pl[3], l.boss)
+					}
+				}
+				l.killed(x.hit, unknown)
+				l.died(x.line, unknown)
+			}, nil), 1)
+		})
+	}
+}
+
 // Nothing of a raid reaches the next one: the priest's spirit ends in the next
 // raid, whose trimmed copy does not know the first. Read there, the line is a
 // death, in the whole log as in the copy.

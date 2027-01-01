@@ -1007,7 +1007,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "|| f.Classes[id] != \"PRIEST\" && !strings.HasPrefix(f.Specs[id], \"PRIEST.\") {",
+    "old": "|| !priest(f, id) {",
     "new": "|| strings.HasPrefix(id, \"PRIEST.\") {",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: only priests become a spirit"
@@ -3374,7 +3374,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "if f.Classes[id] != \"PRIEST\" && !strings.HasPrefix(f.Specs[id], \"PRIEST.\") || !Monotonic(f.Events) {",
+    "old": "if !priest(f, id) || !Monotonic(f.Events) {",
     "new": "if !Monotonic(f.Events) {",
     "killed_by": "TestSpiritHealth",
     "rule": "1.14.0: only a priest has a spirit"
@@ -3453,6 +3453,20 @@
     "old": "return e.Again.Has(model.NoLife)",
     "new": "return e.Again.Has(model.NoLife|model.SpiritOnly)",
     "killed_by": "TestUnproven",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\tif f.Priests != nil {\n\t\treturn f.Priests[id]\n\t}\n",
+    "new": "",
+    "killed_by": "TestPriestIsTheRunsWord",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\tf.Priests = all\n",
+    "new": "",
+    "killed_by": "TestOpenKillsReadsEverybodyAsAPriest",
     "rule": "1.14.2: every death counts once"
   }
 ]

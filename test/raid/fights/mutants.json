@@ -2538,5 +2538,40 @@
     "new": "",
     "killed_by": "TestPlayerDeathsOutsideRuns",
     "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/classes.go",
+    "old": "len(s.talents[id]) == 0 && ",
+    "new": "",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/classes.go",
+    "old": "len(s.talents[id]) == 0 && len(classes) == 1 &&",
+    "new": "len(s.talents[id]) == 0 &&",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/classes.go",
+    "old": "range s.talents {\n\t\tif len(classes) == 1 &&",
+    "new": "range s.talents {\n\t\tif",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tf.Priests = owners.priests()\n",
+    "new": "",
+    "killed_by": "TestOutsiderHitCannotChangeBossUnitsOrRoles",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "\t\tf.Priests = priests\n",
+    "new": "\t\t_ = priests\n",
+    "killed_by": "TestPriestsAreTheWholeRuns",
+    "rule": "1.14.2: every death counts once"
   }
 ]

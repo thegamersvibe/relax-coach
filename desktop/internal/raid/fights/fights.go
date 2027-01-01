@@ -440,6 +440,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		applyTalents(f, &d, p)
 		ResolveClasses(f, owners.classCasts(), owners.prepParams(p))
+		f.Priests = owners.priests()
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
 			p.stream.emit(runs, len(r.Fights), *f, d, p)
