@@ -32,7 +32,8 @@ type Analysis struct {
 	Advanced                           bool
 	// Ambiguous: the run's clock cannot be trusted (fights.Run
 	// AmbiguousClock) or its deaths don't add up (death.Account), which the
-	// app pipeline refuses. Only buildNight's source loop sees such a run (to refuse the job); every other reader
+	// app pipeline refuses. Only buildNight's source loop sees such a run (to
+	// refuse the job); every other reader
 	// gets unambiguous(runs) and never sees it.
 	Ambiguous bool
 	Night     result.File

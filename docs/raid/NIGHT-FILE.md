@@ -116,8 +116,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   death at the latest. Who is a priest is read once from the whole run's log, by talents, else by
   casts, so two pulls never read one death differently. Nothing is remembered from one run to the next
   (`TestEveryDeathCountsOnce`, `TestDeathNoPullReadRefusesTheNight`,
-  `TestNoDeathCrossesIntoTheNextRaid`, `TestPriestKnownInOnePullOnly`). Another raider's log of the same raid usually has no such
-  fault; the app says so.
+  `TestNoDeathCrossesIntoTheNextRaid`, `TestPriestKnownInOnePullOnly`). Another raider's log of the
+  same raid usually has no such fault; the app says so. A death stamped between two pulls belongs to
+  no pull: it is not in the night and does not refuse it.
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
