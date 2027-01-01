@@ -112,8 +112,8 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   the run's end, if one stamped inside a pull was read by no pull, or if a player's second death line
   comes with no sign that he was alive in between. A sign is a resurrection, or at least 0.5 s after
   the first line health above 0, a cast (also one he only started), his own swing or a buff, or a new
-  hit that took him to 0. A priest's spirit shows health, casts and buffs too, so they count for him only once it must be over, 15.5 s after his
-  death at the latest. Who is a priest is read once from the whole run's log, by talents, else by
+  hit that took him to 0. A priest's spirit shows health, casts and buffs too, so they count for him
+  only once it must be over, 15.5 s after his death at the latest. Who is a priest is read once from the whole run's log, by talents, else by
   casts, so two pulls never read one death differently. Nothing is remembered from one run to the next
   (`TestEveryDeathCountsOnce`, `TestDeathNoPullReadRefusesTheNight`,
   `TestNoDeathCrossesIntoTheNextRaid`, `TestPriestKnownInOnePullOnly`). Another raider's log of the

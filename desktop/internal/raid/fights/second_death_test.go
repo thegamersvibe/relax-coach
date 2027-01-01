@@ -88,6 +88,9 @@ func TestSecondDeathMarks(t *testing.T) {
 		{"line in the pull before, hit past the spirit's time, no sign", []model.Event{hit(17000, 50), died(18000), pullB, hit(33501, 0)}, []model.Again{none, corpse}},
 		{"the same with a sign", []model.Event{hit(17000, 50), died(18000), pullB, cast(31000), hit(33501, 0)}, []model.Again{none, none}},
 		{"the same with a sign, in the spirit's time", []model.Event{hit(17000, 50), died(18000), pullB, cast(31000), hit(33500, 0)}, []model.Again{none, corpse}},
+		{"the same with a cast he only started", []model.Event{hit(17000, 50), died(18000), pullB, castStart(31000), hit(33501, 0)}, []model.Again{none, corpse}},
+		{"the same with a cast he only started, past the spirit's time", []model.Event{hit(17000, 50), died(18000), pullB, castStart(33501), hit(34000, 0)}, []model.Again{none, none}},
+		{"the same with his swing", []model.Event{hit(17000, 50), died(18000), pullB, swing(31000, alia, foe, model.SwingSource), hit(33501, 0)}, []model.Again{none, corpse}},
 		{"line and hit in one pull", []model.Event{died(32000), hit(34000, 0)}, []model.Again{none, none}},
 	} {
 		t.Run(x.name, func(t *testing.T) {

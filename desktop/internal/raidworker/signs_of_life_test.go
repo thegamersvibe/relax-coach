@@ -43,6 +43,15 @@ func TestOneSignOfLifeIsEnough(t *testing.T) {
 		l.killed(190000, spiritPriest)
 		l.died(205000, spiritPriest)
 	}
+	// The boss pull ends while he is a spirit. A late hit finds his corpse, a
+	// pull of its own, and then he is revived.
+	spirit := func(l *clockLog) {
+		l.cast(1000, spiritPriest, "10917")
+		l.died(95000, spiritPriest)
+		l.died(110000, spiritPriest)
+		l.killed(111000, spiritPriest)
+		l.revived(113000, spiritPriest)
+	}
 	for _, x := range []struct {
 		name string
 		want int
@@ -56,6 +65,8 @@ func TestOneSignOfLifeIsEnough(t *testing.T) {
 		{"a resurrection before the /reload's zone line", 2, func(l *clockLog) { reload(l); l.revived(111000, quiet) }},
 		{"a resurrection after it", 2, func(l *clockLog) { reload(l); l.revived(113000, quiet) }},
 		{"priest, a cast he started", 2, func(l *clockLog) { priest(l); l.castStarted(189100, spiritPriest, "10917") }},
+		{"a priest's spirit", 1, spirit},
+		{"a priest's spirit, a cast it started", 1, func(l *clockLog) { spirit(l); l.castStarted(98000, spiritPriest, "10917") }},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			l, pl := newClockLog(t), tenPlayers()

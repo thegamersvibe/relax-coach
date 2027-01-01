@@ -2352,6 +2352,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "show(e.Src.ID, true)",
+    "new": "show(e.Src.ID, false)",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "if s.seen || s.acted {",
+    "new": "if s.seen {",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
     "old": " && e.AuraType == \"BUFF\"",
     "new": "",
     "killed_by": "TestSecondDeathMarks",
