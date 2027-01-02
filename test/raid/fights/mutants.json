@@ -2331,6 +2331,41 @@
   },
   {
     "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "e.Kind == model.CastStart",
+    "new": "false",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "swing := e.Kind == model.Damage && e.Stream == model.SwingSource",
+    "new": "swing := false",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": " && e.Stream == model.SwingSource",
+    "new": "",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "show(e.Src.ID, true)",
+    "new": "show(e.Src.ID, false)",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
+    "old": "if s.seen || s.acted {",
+    "new": "if s.seen {",
+    "killed_by": "TestSecondDeathMarks",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/second_death.go",
     "old": " && e.AuraType == \"BUFF\"",
     "new": "",
     "killed_by": "TestSecondDeathMarks",
@@ -2471,6 +2506,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
+    "old": "living.sign(h.e, p.Spirit, true)",
+    "new": "living.sign(h.e, p.Spirit, false)",
+    "killed_by": "TestReloadLineKeepsTheCorpse",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\t\tliving.sign(h.e, p.Spirit, true)\n",
+    "new": "\t\t\t\t\t_ = h\n",
+    "killed_by": "TestSecondDeathAcrossRunsAndOutside",
+    "rule": "1.14.2: every death counts once"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\tliving.endPull(*f, p.Spirit)\n",
     "new": "",
     "killed_by": "TestSecondDeathMarks",
@@ -2485,7 +2534,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\tliving.sign(e, p.Spirit) // he can",
+    "old": "\t\t\t\tliving.sign(e, p.Spirit, false) // he can",
     "new": "\t\t\t\t// he can",
     "killed_by": "TestSecondDeathAcrossRunsAndOutside",
     "rule": "1.14.2: every death counts once"

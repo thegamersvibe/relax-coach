@@ -15,7 +15,7 @@ type SpiritRule struct {
 }
 
 const (
-	// signMs: health, a cast or a buff sooner than this after the death line
+	// signMs: health, a cast, a swing or a buff sooner than this after the death line
 	// can still belong to the life that just ended.
 	signMs = 500
 	// hitLineMs: an ordinary death line follows its hit within this.
@@ -33,6 +33,7 @@ type life struct {
 	over   bool // the line ended his spirit: health after it is a new life
 	alive  bool // proven since
 	seen   bool // health, a cast or a buff since, which a spirit shows too
+	acted  bool // the same from a weak line, see sign
 
 	hit    bool // a hit took him to 0 since that line
 	hitMs  int64
@@ -49,27 +50,35 @@ func (l lives) of(id string) *life {
 	return l[id]
 }
 
-// sign reads one line of the run for what it shows of the dead.
-func (l lives) sign(e model.Event, rule SpiritRule) {
+// sign reads one line of the run for what it shows of the dead. A line held
+// for a /reload's zone line is weak, as a cast he only started and his swing
+// are: in a spirit's time none of them makes a later hit on the corpse a death.
+func (l lives) sign(e model.Event, rule SpiritRule, held bool) {
 	if s := l[e.Dst.ID]; s != nil && e.Kind == model.Resurrect {
 		s.alive, s.open, s.hit = true, false, false
 	}
-	show := func(id string) {
+	show := func(id string, weak bool) {
 		s := l[id]
 		if s == nil || !s.dead || e.TimeMs-s.lineMs < signMs {
 			return
 		}
-		s.seen = true
+		s.seen, s.acted = s.seen || !weak, s.acted || weak
 		s.alive = s.alive || s.over || e.TimeMs-s.diedMs > rule.MaxMs
 	}
 	if e.HP.Present && e.HP.V > 0 {
-		show(e.InfoUnit)
+		show(e.InfoUnit, held)
 	}
 	if e.Kind == model.CastSuccess {
-		show(e.Src.ID)
+		show(e.Src.ID, held)
+	}
+	// A log without advanced logging has no health: there a cast he only
+	// started and his own swing can be all he shows.
+	swing := e.Kind == model.Damage && e.Stream == model.SwingSource
+	if e.Kind == model.CastStart || swing {
+		show(e.Src.ID, true)
 	}
 	if e.Kind == model.AuraApplied && e.AuraType == "BUFF" {
-		show(e.Dst.ID)
+		show(e.Dst.ID, held)
 	}
 }
 
@@ -103,7 +112,7 @@ func (l lives) death(e *model.Event, pull int, rule SpiritRule) {
 		e.Again |= model.InSpirit
 		next.diedMs, next.over = s.openMs, true
 	case again:
-		if s.seen {
+		if s.seen || s.acted {
 			e.Again |= model.SpiritOnly
 		} else {
 			e.Again |= model.NoLife

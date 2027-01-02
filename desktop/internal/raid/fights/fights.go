@@ -665,6 +665,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
 			switch {
 			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):
+				for _, h := range held { // dropped here, but one can show a dead player alive
+					living.sign(h.e, p.Spirit, true)
+				}
 				rejoin, held = true, []heldEvent{{e, death}} // see roster
 				return nil
 			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:
@@ -799,7 +802,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !enabled {
 			prep.observe(e, p.PrepAuraCategories)
 			if pendingExit {
-				living.sign(e, p.Spirit) // he can come back alive and write no line for it
+				living.sign(e, p.Spirit, false) // he can come back alive and write no line for it
 				outside.observe(e, p.PrepAuraCategories)
 			}
 			return nil
@@ -841,7 +844,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				roster[id] = true
 			}
 		}
-		living.sign(e, p.Spirit)
+		living.sign(e, p.Spirit, false)
 		actors.observe(e)
 		actors.observeClass(e, p)
 		if start {
